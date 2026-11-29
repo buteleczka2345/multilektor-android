@@ -371,7 +371,7 @@
         'chuj*', 'huj*', 'pizd*', 'spizdz*', 'wypizdz*', 'przypizdz*', 'zapizdz*', 'popizdz*', 'podpizdz*',
         'dziwk*', 'jeb*', 'wjeb*', 'podjeb*', 'przyjeb*', 'ujeb*', 'zjeb*',
         'pierdol*', 'pierdal*', 'spierdol*', 'spierdal*', 'wypierdol*', 'wypierdal*',
-        'odpierdol*', 'odpierdal*', 'napierdal*', 'rozpierdal*', 'zapierdal*', 'rozpierdol*',
+        'odpierdol*', 'odpierdal*', 'napierdal*', 'napierdol*', 'napierdziel*', 'rozpierdal*', 'zapierdal*', 'rozpierdol*', 'zapierdol*',
         'przepierdal*', 'opierdal*', 'wpierdal*', 'dopierdol*', 'dopierdal*',
         'przypierdol*', 'przypierdal*', 'podpierdol*', 'podpierdal*', 'popierdol*', 'popierdal*',
         'zajeb*', 'dojeb*', 'pojeb*', 'najeb*', 'wyjeb*', 'odjeb*', 'rozjeb*', 'przejeb*',
