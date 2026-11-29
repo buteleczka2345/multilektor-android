@@ -44,7 +44,7 @@
                     lastUse = Date.now();
                     const e = await engine();
                     const c = await toCanvas(msg.image);
-                    const lines = await e.recognize(c, 'v6tiny'   /* [AGENT-EXP] 2026-10-24: Android — tylko tiny w paczce */);
+                    const lines = await e.recognize(c, 'v6tiny'   /* [AGENT-EXP] 2026-11-29: Android — tylko tiny w paczce */);
                     lastUse = Date.now();
                     sendResponse({ ok: true, lines, engine: 'ppocr' });
                 } catch (err) {

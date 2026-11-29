@@ -216,16 +216,16 @@
     // (też japoński/angielski). Dla innych pism (cyrylica, koreański) automatycznie Tesseract.
     // [PP-OCRv6] ocrToolEngine: 'tesseract' | 'ppocr6t' (v6 tiny) | 'ppocr6s' (v6 small); stare 'ppocr' (usunięty v5) → small.
     // v6 to jeden wielojęzyczny model (łacińskie + chiński); japońskiego tiny nie zna → wtedy small.
-    function engineKey(v) { return 'ppocr6t'; }   // [AGENT-EXP] 2026-10-24: Android — w paczce tylko PP-OCRv6 tiny (bez Tesseracta i small)
+    function engineKey(v) { return 'ppocr6t'; }   // [AGENT-EXP] 2026-11-29: Android — w paczce tylko PP-OCRv6 tiny (bez Tesseracta i small)
     function ppModel() {
         const l = langs();
         if (/rus|ukr|kor/.test(l)) return '';
-        return 'v6tiny';   // [AGENT-EXP] 2026-10-24: Android — small usunięty
+        return 'v6tiny';   // [AGENT-EXP] 2026-11-29: Android — small usunięty
     }
     function isPp() { return st.engine !== 'tesseract'; }
-    function useEngine() { return ppModel() ? 'ppocr' : 'brak'; }   // [AGENT-EXP] 2026-10-24: Android — bez Tesseracta
+    function useEngine() { return ppModel() ? 'ppocr' : 'brak'; }   // [AGENT-EXP] 2026-11-29: Android — bez Tesseracta
     function engineLabel() {
-        if (!ppModel()) return 'brak OCR dla tego języka (wersja na Androida: tylko PP-OCRv6 tiny — łacińskie i chiński)';   // [AGENT-EXP] 2026-10-24
+        if (!ppModel()) return 'brak OCR dla tego języka (wersja na Androida: tylko PP-OCRv6 tiny — łacińskie i chiński)';   // [AGENT-EXP] 2026-11-29: Android
         const m = ppModel();
         return useEngine() === 'ppocr' ? (m === 'v6tiny' ? 'PP-OCRv6 tiny' : 'PP-OCRv6 small') : 'Tesseract ' + langs();
     }
@@ -423,6 +423,7 @@
             if (seq - my > 2) return;            // OCR już dalej — stary napis pomijamy
             if (pl === lastSaid) return;
             lastSaid = pl; duck(pl.length); showText(st.last, pl);
+            try { var LS = window.__LektorSched; if (LS) LS.setSource('OCR: napisy z obrazu', 0); } catch (e) {}   // [FIX 2026-11-02] „czytam z: …”
             send({ action: 'TTS_PLAY', id: 'ocrt_' + Date.now() + '_' + my, text: pl.slice(0, 600), durationMs: 0 })
                 .then((r) => { if (r && r.status === 'blocked' && my === seq) showEng('🚫 kwestia pominięta — pasuje do listy Blokad'); });   // [AGENT-EXP]
         }).catch(() => {});
@@ -546,7 +547,7 @@
 
     // ---------- pętla ----------
     async function tick() {
-        if (!st.on || st.busy || st.finding || document.visibilityState !== 'visible') return;   // [AGENT-EXP] st.finding = 🎯 szuka napisów
+        if (!st.on || st.busy || st.finding || !(window.__LektorSched && window.__LektorSched.visibleOrBg ? window.__LektorSched.visibleOrBg() : document.visibilityState === 'visible')) return;   // [AGENT-EXP] 2026-11-29: „Czytaj poza kartą”   // [AGENT-EXP] st.finding = 🎯 szuka napisów
         const v = bigVideo(); if (!v || v.readyState < 2 || v.paused || v.ended) return;
         if (st.auto) {   // [AGENT-EXP] 🎯 auto-ramka: długo (czas odtwarzania) nic nie przeczytane → szukaj napisów jeszcze raz
             const now = Date.now();
@@ -559,7 +560,7 @@
         st.busy = true;
         try {
             const eng = useEngine();
-            if (eng === 'brak') { setStatus(engineLabel()); return; }   // [AGENT-EXP] 2026-10-24: Android
+            if (eng === 'brak') { setStatus(engineLabel()); return; }   // [AGENT-EXP] 2026-11-29: Android
             let g;
             try { g = await grab(v); }
             catch (e) { st.fails++; setStatus('zrzut ekranu nieudany: ' + String(e.message || e).replace(/^screen:/, '')); if (st.fails > 8) stop('OCR zatrzymany — zrzut ekranu nie działa.'); return; }

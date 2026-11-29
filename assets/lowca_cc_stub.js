@@ -73,7 +73,7 @@
         // [PP-OCR] wybór silnika OCR (zapamiętany; zmiana działa od razu, także w trakcie)
         const engSel = document.createElement('select'); engSel.className = 'i';
         engSel.title = 'Tesseract: dobry na czystym tle i dla polskich znaków. PP-OCR: dużo lepszy na kolorowym/ruchliwym tle i dla chińskiego.';
-        [['ppocr6t', 'Silnik: PP-OCRv6 tiny (najszybszy)']]   /* [AGENT-EXP] 2026-10-24: Android — bez Tesseracta i small */.forEach((p) => { const o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; engSel.appendChild(o); });
+        [['ppocr6t', 'Silnik: PP-OCRv6 tiny (najszybszy)']]   /* [AGENT-EXP] 2026-11-29: Android — bez Tesseracta i small */.forEach((p) => { const o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; engSel.appendChild(o); });
         engSel.addEventListener('change', (e) => { e.stopPropagation(); try { chrome.storage.local.set({ ocrToolEngine: engSel.value }); } catch (e2) {} });
         engSelEl = engSel;
         // [AGENT-EXP] kto tłumaczy tekst z OCR (zmiana działa od razu) + 🏁 wyścig tłumaczy

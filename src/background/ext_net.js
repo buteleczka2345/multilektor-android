@@ -9,7 +9,6 @@ const EXT_TR_ENGINES = ['google', 'bing', 'deepl', 'ai']; // [AGENT-EXP] 'ai' = 
 let extTrIdx = 0;                 // pozycja round-robin
 let extTrCooldownUntil = {};      // { engine: timestamp } — padniety odpoczywa (20 s → 1 min → 5 min)
 let extTrFailCount = {};          // [AGENT-EXP] ile razy z rzędu silnik padł (kasowane po udanym tłumaczeniu)
-let extTrRpcDeadUntil = 0;        // [AGENT-EXP] adres Google RPC nie działa → do tej chwili od razu zwykłe gtx
 let extTrCache = new Map();       // "engine|src|pl|tekst" -> tlumaczenie (pamiec SW)
 let bingAuthCache = { token: '', at: 0 };
 
@@ -58,8 +57,8 @@ async function extTrFetchText(url, reqInit) {
     } finally { clearTimeout(timer); }
 }
 /* EXT-TRANSLATE: silniki Google + Bing (formaty z TWP). */
-// [AGENT-EXP] === Google RPC (nowa metoda) — zamienna implementacja „głównej" funkcji Google ===
-// Limiter tokenów: max 4 żądania na 1350 ms (wzorzec Immersive Translate) — chroni przed 429.
+// [FIX 2026-11-02] „Google RPC” (batchexecute) usunięte: adres odpowiadał 404, więc zawsze kończyło się na gtx.
+// Ogranicznik żądań zostaje — chroni teraz zwykłe Google (gtx): max 4 żądania na 1350 ms (wzorzec Immersive Translate).
 let extTrGgTokens = 4, extTrGgLast = Date.now();
 async function extTrGoogleGate() {
     while (true) {
@@ -70,87 +69,18 @@ async function extTrGoogleGate() {
         await new Promise((r) => setTimeout(r, ((1 - extTrGgTokens) / 4) * 1350));
     }
 }
-// Czy włączony jest checkbox „Google RPC"? Świeży odczyt ze storage (przełącznik działa od razu).
-async function extTrGoogleRpcOn() {
-    try {
-        const r = await chrome.storage.local.get(['extTrGoogleRpc']);
-        return r && r.extTrGoogleRpc === true;
-    } catch (e) { return false; }
-}
-// Wyciąga tłumaczenie z odpowiedzi RPC — najpierw tablica zdań, potem pola stylu API, na końcu najdłuższy string.
-function extTrPickGoogleTranslation(outer, inner, sourceText, minLen) {
-    let best = '';
-    const norm = (s) => s.replace(/\s+/g, ' ').trim();
-    const excluded = norm(sourceText || '');
-    (function walk(node) {
-        if (typeof node === 'string') {
-            const s = node.trim();
-            if (s.length >= minLen && s.length > best.length &&
-                !/^[a-z]{2}(-[A-Z]{2})?$/.test(s) && norm(s) !== excluded) best = s;
-        } else if (Array.isArray(node)) node.forEach(walk);
-        else if (node && typeof node === 'object') Object.values(node).forEach(walk);
-    })(inner);
-    try {
-        const sentences = inner && inner[1] && inner[1][0] && inner[1][0][0] && inner[1][0][0][5];
-        if (Array.isArray(sentences)) {
-            const joined = sentences.map((s) => (Array.isArray(s) && typeof s[0] === 'string') ? s[0] : '').join('');
-            if (joined.trim()) return joined;
-        }
-    } catch (e) {}
-    const fromApi = (inner && inner.translatedTexts && inner.translatedTexts[0]) ||
-        (inner && inner.data && inner.data.translatedTexts && inner.data.translatedTexts[0]) ||
-        (inner && inner.data && inner.data.translations && inner.data.translations[0] && inner.data.translations[0].translatedText) ||
-        (outer && outer.translatedTexts && outer.translatedTexts[0]);
-    if (typeof fromApi === 'string' && fromApi.trim()) return fromApi;
-    return best;
-}
-// Główna funkcja nowej metody: batchexecute (RPC) zamiast gtx. Ten sam interfejs: texts[] -> string[].
-// Teksty łączone separatorem ' /// ' (jak w gtx), odpowiedź rozdzielana po '///'.
-async function extTrGoogleRpc(src, tgt, texts) {
-    const sep = ' /// ';
-    const q = texts.join(sep);
-    if (extTrCountWords(q) === 0) return texts.map(() => '');
-    await extTrGoogleGate();
-    const rpcData = JSON.stringify([[
-        ['MkEWBc', JSON.stringify([q, src || 'auto', tgt, true]), null, 'generic']
-    ]]);
-    const raw = await extTrFetchText('https://translate.googleapis.com/_/TranslateWebserverUi/data/batchexecute', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-            'Accept': '*/*'
-        },
-        body: 'f.req=' + encodeURIComponent(rpcData)
-    });
-    // Odpowiedź: prefiks )]}' + kilka linii; szukamy linii z „wrb.fr".
-    const body = String(raw || '').replace(/^\)\]\}'?\s*/, '');
-    let outer = null;
-    for (const line of body.split('\n')) {
-        const t = line.trim();
-        if (!t.startsWith('[')) continue;
-        try {
-            const arr = JSON.parse(t);
-            if (Array.isArray(arr) && Array.isArray(arr[0]) && arr[0][0] === 'wrb.fr') { outer = arr; break; }
-        } catch (e) {}
+// [FIX 2026-11-02] Odpowiedź sklejona separatorem ' /// ' → tablica 1:1 z kwestiami. Gdy tłumacz zgubił / przestawił /
+// dodał separator, liczba części się nie zgadza — wcześniej tłumaczenia przesuwały się na SĄSIEDNIE kwestie (lektor czytał
+// cudze zdanie), a ostatnie dostawały pusty tekst. Teraz błąd z sepMismatch → extTrGoogle dzieli paczkę na pół i ponawia.
+function extTrSepParts(parts, texts, who) {
+    if (texts.length === 1) return [parts.filter(Boolean).join(' ')];
+    if (parts.length !== texts.length) {
+        const e = new Error(who + ': separator zgubiony (' + parts.length + ' != ' + texts.length + ' czesci)');
+        e.sepMismatch = true;
+        throw e;
     }
-    if (!outer) {
-        try {
-            const whole = JSON.parse(body);
-            if (Array.isArray(whole) && Array.isArray(whole[0]) && whole[0][0] === 'wrb.fr') outer = whole;
-        } catch (e) {}
-    }
-    if (!outer) throw new Error('Google RPC: brak linii z odpowiedzia (wrb.fr)');
-    let inner;
-    try { inner = JSON.parse(outer[0][2]); } catch (e) { throw new Error('Google RPC: zly wewnetrzny JSON'); }
-    const minLen = Math.max(3, Math.min(10, Math.floor(q.length / 3)));
-    const full = extTrPickGoogleTranslation(outer, inner, q, minLen);
-    if (!full || !full.trim()) throw new Error('Google RPC: puste tlumaczenie');
-    const parts = String(full).split('///').map((s) => s.trim());
-    const out = texts.map((_, i) => (parts[i] !== undefined ? parts[i] : ''));
-    if (!out.some(Boolean)) throw new Error('Google RPC: puste tlumaczenie po podziale');
-    return out;
+    return parts;
 }
-// [AGENT-EXP] === koniec bloku Google RPC ===
 
 // [AGENT-EXP] === Microsoft/Bing batch (styl Immersive Translate) ===
 // Limiter tokenów: max 7 żądań na 1250 ms (wzorzec Immersive Translate dla Edge/Bing).
@@ -263,16 +193,19 @@ async function extTrAi(src, tgt, texts) {
 // [AGENT-EXP] === koniec bloku AI ===
 
 async function extTrGoogle(src, tgt, texts) {
-    // [AGENT-EXP] Checkbox „Google RPC": najpierw metoda RPC. Jej adres
-    // (translate.googleapis.com/_/TranslateWebserverUi/data/batchexecute) odpowiada dziś 404 — po porażce
-    // przez 10 min idzie od razu zwykłe gtx, zamiast odpadać całym silnikiem Google.
-    if (Date.now() >= extTrRpcDeadUntil && await extTrGoogleRpcOn()) {
-        try { return await extTrGoogleRpc(src, tgt, texts); }
-        catch (e) {
-            extTrRpcDeadUntil = Date.now() + 10 * 60000;
-            console.warn('[LiveDub SW] Google RPC nie działa — zwykłe Google (gtx):', String((e && e.message) || e));
-        }
+    // [FIX 2026-11-02] separator zgubiony → paczka na pół i jeszcze raz (pojedyncza kwestia nie może się przesunąć)
+    try { return await extTrGoogleOnce(src, tgt, texts); }
+    catch (e) {
+        if (!e || !e.sepMismatch || texts.length < 2) throw e;
+        console.warn('[LiveDub SW] Google:', e.message, '— dzielę paczkę');
+        const mid = Math.ceil(texts.length / 2);
+        const a = await extTrGoogle(src, tgt, texts.slice(0, mid));
+        const b = await extTrGoogle(src, tgt, texts.slice(mid));
+        return a.concat(b);
     }
+}
+async function extTrGoogleOnce(src, tgt, texts) {
+    await extTrGoogleGate();   // [FIX 2026-11-02] ogranicznik żądań (wcześniej tylko dla RPC)
     return extTrGoogleGtx(src, tgt, texts);
 }
 // Google „bezpośrednio”: publiczny adres translate_a/single?client=gtx (oryginalny kod extTrGoogle).
@@ -287,7 +220,7 @@ async function extTrGoogleGtx(src, tgt, texts) {
     let flat = '';
     if (Array.isArray(data[0])) for (const part of data[0]) { if (Array.isArray(part) && part[0]) flat += part[0]; }
     const parts = String(flat).split('///').map((s) => s.trim());
-    const out = texts.map((_, i) => (parts[i] !== undefined ? parts[i] : ''));
+    const out = extTrSepParts(parts, texts, 'Google');   // [FIX 2026-11-02] bez przesunięć kwestii
     if (!out.some(Boolean)) throw new Error('Google: puste tlumaczenie');
     return out;
 }
@@ -326,12 +259,21 @@ async function extTrBing(src, tgt, texts) {
     const data = JSON.parse(raw);
     const html = String((data[0] && data[0].translations && data[0].translations[0] && data[0].translations[0].text) || '');
     if (!html) throw new Error('Bing: pusta odpowiedz');
-    const parts = [];
+    const byId = new Map();
     const re = /<b(\d+)>([\s\S]*?)<\/b\1>/g;
     let m;
-    while ((m = re.exec(html)) !== null) parts.push({ id: +m[1], text: extTrBingUnescape(m[2].replace(/\s*<br\s*\/?>\s*/gi, '\n')).trim() });   // [AGENT-EXP] <br> → nowa linia
-    parts.sort((a, b) => a.id - b.id);
-    const out = texts.map((_, i) => (parts[i] ? parts[i].text : ''));
+    while ((m = re.exec(html)) !== null) byId.set(+m[1], extTrBingUnescape(m[2].replace(/\s*<br\s*\/?>\s*/gi, '\n')).trim());   // [AGENT-EXP] <br> → nowa linia
+    // [FIX 2026-11-02] po NUMERZE znacznika (b10, b11…), nie po kolejności: gdy Bing zgubił jeden znacznik, wszystkie dalsze
+    // tłumaczenia przesuwały się o jedną kwestię. Zgubione kwestie tłumaczymy jeszcze raz osobną (mniejszą) paczką.
+    const out = texts.map((_, i) => (byId.has(10 + i) ? byId.get(10 + i) : ''));
+    const miss = [];
+    texts.forEach((t, i) => { if (!byId.has(10 + i) && String(t || '').trim()) miss.push(i); });
+    if (miss.length && miss.length < texts.length) {
+        try {
+            const again = await extTrBing(src, tgt, miss.map((i) => texts[i]));
+            miss.forEach((i, j) => { out[i] = again[j] || ''; });
+        } catch (e) { /* zostają puste — lepiej niż cudze zdanie */ }
+    }
     if (!out.some(Boolean)) throw new Error('Bing: puste tlumaczenie');
     return out;
 }
@@ -353,6 +295,12 @@ async function extTrDeepl(src, tgt, texts) {
     const data = JSON.parse(raw);
     const tr = data && data.translations;
     if (!Array.isArray(tr) || !tr.length || !tr[0].text) throw new Error('DeepL: pusta odpowiedz');
+    // [FIX 2026-11-02] DeepL oddaje tłumaczenie dla KAŻDEGO tekstu z tablicy — wtedy 1:1. Wcześniej brane było tylko
+    // pierwsze i rozkładane na wszystkie kwestie według liczby słów (zdania cięte w połowie, reszta tłumaczeń ginęła).
+    if (tr.length === texts.length && tr.length > 1) {
+        const all = tr.map((x) => String((x && x.text) || '').trim());
+        if (all.some(Boolean)) return all;
+    }
     const flat = String(tr[0].text);
     if (texts.length === 1) return [flat.trim()];
     const words = flat.split(/\s+/).filter(Boolean);
@@ -384,7 +332,8 @@ function aiHash(s) {
 }
 async function aiMemGet(src) {
     try {
-        const r = await chrome.storage.local.get([AI_MEM_KEY]);
+        const r = await chrome.storage.local.get([AI_MEM_KEY, 'pamiecTlumaczenOn']);
+        if (r.pamiecTlumaczenOn === false) return '';   // [AGENT-EXP] 2026-11-26: przełącznik 💾 Pamięć tłumaczeń
         const mem = (r && r[AI_MEM_KEY]) || {};
         const e = mem[aiHash(src)];
         return e && e.pl ? String(e.pl) : '';
@@ -393,7 +342,8 @@ async function aiMemGet(src) {
 async function aiMemSave(src, pl, engine) {
     if (!src || !pl) return;
     try {
-        const r = await chrome.storage.local.get([AI_MEM_KEY]);
+        const r = await chrome.storage.local.get([AI_MEM_KEY, 'pamiecTlumaczenOn']);
+        if (r.pamiecTlumaczenOn === false) return;   // [AGENT-EXP] 2026-11-26: przełącznik 💾 Pamięć tłumaczeń
         const mem = (r && r[AI_MEM_KEY] && typeof r[AI_MEM_KEY] === 'object') ? r[AI_MEM_KEY] : {};
         mem[aiHash(src)] = { src: String(src).slice(0, 2000), pl: String(pl).slice(0, 2000), engine: engine || 'chrome-ai', ts: Date.now() };
         const keys = Object.keys(mem);

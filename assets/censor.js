@@ -1,12 +1,18 @@
-// censor.js — globalna cenzura przekleństw dla lektora (WSZYSTKIE języki naraz).
-// Wczytywany jako zwykły skrypt w offscreen.html PRZED offscreen.js (moduł ES),
-// więc global window.Censor jest dostępny w silniku TTS.
-// Cenzurujemy tekst każdej kwestii przed syntezą — niezależnie od języka głosu.
+// censor.js — JEDEN cenzor przekleństw Multilektora (WSZYSTKIE języki naraz). [FIX 2026-11-02]
+// Wcześniej były dwa cenzory z osobnymi listami: ten (mowa lektora) i cenzor_main.js (wyciszanie oryginalnego dźwięku
+// filmu, własna lista „kurw*”). Teraz to jest jedyny silnik słów i jedna lista (wbudowane + własne słowa użytkownika
+// „censorCustomWords”; „-słowo” = wyjątek z listy wbudowanej). Używają go:
+//   * dokument lektora (offscreen.html, PRZED offscreen.js) — applyText: tekst kwestii przed syntezą,
+//   * strony z filmem (świat MAIN, PRZED cenzor_main.js) — findMatches: gdzie w napisie jest przekleństwo → cisza w filmie.
+// Obiekt globalny: __lektorCensor (Censor — stara nazwa, tylko na stronach rozszerzenia).
 // Krzyżowe kolizje między językami (sv. 'hora' = es. 'godzina') usuwamy z list.
 (function (global) {
     'use strict';
 
-    var DEFAULT_MODE = 'remove'; // 'remove' | 'beep' | 'replace'
+    var DEFAULT_MODE = 'remove'; // 'remove' | 'beep' | 'replace' | 'dashes'
+    // [AGENT-EXP] 2026-11-17: tryb „dashes” — każde wykryte przekleństwo w tekście kwestii czytanej przez lektora
+    // na ten sam ciąg kresek, żeby w zdaniu było widać, że coś zostało wycięte (a nie znikało bez śladu). Napisy na ekranie mają własną maskę (maskText → dashMask) — długość słowa, żeby nie skakało zawijanie.
+    var DASH_MASK = '----------';
 
     // Lista polska (z userscriptu Wszystki14) + kuratorowane listy dla największych
     // języków katalogu „Języki świata”. Odmienione formy wpisujemy osobno —
@@ -18,7 +24,7 @@
             'skurwiel', 'skurwiele', 'skurwiela', 'skurwielowi', 'skurwielu',
             'skurwić', 'skurwiony', 'skurwysyn', 'skurwysyna', 'skurwysynowi', 'skurwysynie',
             'skurwysyny', 'skurwysynów', 'skurwysyński', 'skurwysyneczek', 'skurwysynstwo', 'okurwiony', 'okurwiać',
-            'chuj', 'chuja', 'chuju', 'chujowi', 'chujem', 'chuje', 'chujach', 'chujami',
+            'chuj', 'chuja', 'chuju', 'chujowi', 'chujem', 'chuje', 'chujach', 'chujami', 'przechuj',
             'chujowy', 'chujowa', 'chujowe', 'chujowo', 'chujowizna', 'chujek', 'chujnia', 'chujostwo', 'rozchujać',
             'po chuja', 'w chuj', 'do chuja', 'na chuj', 'o chuj', 'chuj wie',
             'jebać', 'jebie', 'jebał', 'jebała', 'jebali', 'jebią', 'jebie', 'jebcie', 'jebańce',
@@ -37,7 +43,21 @@
             'gówniarz', 'gówniarze', 'gówniarzeria', 'osrać', 'obsrany', 'obsrana', 'srać', 'nasrać', 'sraczka',
             'szmata', 'szmato', 'szmaty', 'szmatława', 'dziwka', 'dziwki', 'dziwką', 'dziwce',
             'dupa', 'dupy', 'dupę', 'dupą', 'dupie',
-            'cholera', 'cholery', 'cholerny', 'cholerna', 'pieprzyć', 'pieprzony', 'kurwić', 'pierdzić'],
+            // [FIX 2026-11-25] Uzupełnione formy i derywaty: test na 54 potocznych formach pokazał 24 braki
+            // („dupami”, „dupek”, „zasrany”, „wysrał”, „rucham”, „gówniara”…). Celowo POJEDYNCZE formy, nie rdzenie:
+            // „dup*” złapałby „duplikat”, „sr*” — „srokę” i „srogi”, „ruch*” — „ruch drogowy” i „ruchomy”.
+            'dupami', 'dupach', 'dupkom', 'dupkami', 'dupkach', 'dupka', 'dupki', 'dupków', 'dupek',
+            'dupcia', 'dupci', 'dupcią', 'dupnąć', 'dupnął', 'dupnęła', 'dupnięty', 'dupnięta',
+            'sram', 'srasz', 'srają', 'srając', 'srający', 'srająca', 'srające', 'srał', 'srała', 'srali',
+            'wysrać', 'wysrał', 'wysrała', 'wysrali', 'obsrać', 'obsrał', 'obsrała', 'obsrali',
+            'zasrany', 'zasrana', 'zasrane', 'zasrani', 'osrany', 'osrana', 'osrane', 'osrani',
+            'gówniara', 'gówniary', 'gówniarski', 'gówniarstwo',
+            'skurwysyństwo', 'skurwysyństwa', 'skurwysyństwem', 'skurwysyństw',
+            'kurwisko', 'kurwiska', 'kurwiszony', 'kurwiszon',
+            'cipsko', 'cipencja', 'fiutek', 'fiutka', 'fiutki', 'kutasik', 'kutasika',
+            'rucham', 'ruchasz', 'rucha', 'ruchają', 'ruchał', 'ruchała', 'ruchało', 'ruchali',
+            'ruchanie', 'ruchanka', 'ruchacz', 'wyruchać', 'wyruchał', 'wyruchała', 'wyruchanie',
+            'cholery', 'cholera', 'cholerny', 'cholerna', 'pieprzyć', 'pieprzony', 'kurwić', 'pierdzić'],
         en: ['fuck', 'fucks', 'fucked', 'fucking', 'fuckin', 'fucker', 'fuckers', 'fuckup', 'fuckups',
             'fuckface', 'fuckwit', 'fucktard', 'clusterfuck', 'motherfucker', 'motherfuckers', 'motherfucking',
             'fuck you', 'fuck off', 'fucked up', 'fuck this', 'fuck that',
@@ -78,7 +98,7 @@
             'pendejo', 'pendeja', 'pendejos', 'pendejas', 'pendejada', 'pendejadas',
             'carajo', 'carajos',
             'verga', 'vergas',
-            'pija', 'pijas',
+            'pijas',
             'gilipollas', 'gilipollez', 'gilipolleces',
             'hostia', 'hostias',
             'hijo de puta', 'hija de puta', 'hijos de puta', 'hijueputa', 'hijoputa', 'hijo de la chingada',
@@ -141,7 +161,9 @@
             'arrombado', 'arrombada', 'arrombados', 'arrombadas',
             'corno', 'cornos', 'corna', 'chifrudo',
             'desgraçado', 'desgraçada', 'desgraçados', 'desgraçadas',
-            'piroca', 'pica', 'picas', 'cacete', 'cacetada', 'cuzinho', 'cuzão',
+            // [FIX 2026-11-25] BEZ „pica”/„picas”: w polskim to medyczna nazwa zaburzenia łaknienia
+            // („Badanie pica i fok w Bałtyku” było wyciszane w całości). Zostaje „piroca”.
+            'piroca', 'cacete', 'cacetada', 'cuzinho', 'cuzão',
             'otário', 'otária', 'otários', 'babaca', 'babacas',
             'viado', 'bicha', 'boiola',
             'escroto', 'escrota', 'escrotos', 'escrotas'],
@@ -270,7 +292,9 @@
             'भोसड़ा', 'भोसड़ी', 'भोसड़ीके', 'गांड', 'गांडू', 'गांडफट', 'चूत', 'चूतड़', 'लौड़ा', 'लंड',
             'हरामखोर', 'हरामी', 'कमीना', 'कमीनी', 'कुत्ता', 'कुत्ती', 'कुत्ते', 'छिनाल', 'छिनाली',
             'झाटू', 'मूत', 'मूतना', 'टट्टी', 'हगना', 'सूअर', 'सूअरी'],
-        af: ['fok', 'fokken', 'gefok', 'fokking', 'fokker', 'fokkers', 'fok jou', 'poes', 'kak', 'kakken', 'kakhuis',
+        // [FIX 2026-11-25] BEZ samego „fok”: to polski dopełniacz liczby mnogiej od „foka” („obserwacja fok”).
+        // Afrikaans dalej łapie „fokken”, „fok jou”, „fokker”.
+        af: ['fokken', 'gefok', 'fokking', 'fokker', 'fokkers', 'fok jou', 'poes', 'kak', 'kakken', 'kakhuis',
             'piel', 'piele', 'pielkop', 'hoer', 'hoere', 'hoerhuis', 'moerse', 'naai', 'naaier',
             'slet', 'slette', 'teef', 'idioot', 'verdomp', 'verdomde'],
         bg: ['кур', 'кура', 'курва', 'курви', 'курво', 'курвар', 'еба', 'ебати', 'ебах', 'ебеш', 'ебем', 'еби',
@@ -356,7 +380,7 @@
             'kurva', 'kurve', 'kurvo', 'kurvin', 'jebi', 'jebem', 'jebote', 'jebeno', 'jebeni', 'jeben',
             'jebem ti', 'jebi se', 'zajeban', 'picka', 'picke', 'pickica', 'kurac', 'kurca', 'kucka', 'kucke',
             'sranje', 'govno', 'govna', 'serator', 'drolja', 'drolje', 'budala', 'budale'],
-        sw: ['malaya', 'mboo', 'mbwa', 'umbwa', 'mavi', 'fala', 'mjinga', 'wajinga', 'shenzi',
+        sw: ['malaya', 'mboo', 'mbwa', 'umbwa', 'mavi', 'mjinga', 'wajinga', 'shenzi',
             // UWAGA: celowo BEZ 'kuma' — kolizja z polskim 'kuma' (matka chrzestna).
             'mshenzi', 'washenzi', 'fisi', 'punda'],
         tn: ['masepa', 'tshwene', 'setshwene', 'phoofolo', 'sethoto', 'lefela'],
@@ -375,9 +399,9 @@
         'przepierdal*', 'opierdal*', 'wpierdal*', 'dopierdol*', 'dopierdal*',
         'przypierdol*', 'przypierdal*', 'podpierdol*', 'podpierdal*', 'popierdol*', 'popierdal*',
         'zajeb*', 'dojeb*', 'pojeb*', 'najeb*', 'wyjeb*', 'odjeb*', 'rozjeb*', 'przejeb*',
-        'fuck*', 'motherfuck*'];
+        'fuck*', 'motherfuck*', 'shit*', 'bitch*', 'cunt*'];   // [FIX 2026-11-02] + reszta dawnej listy cenzora dźwięku
 
-    var cfg = { enabled: true, mode: DEFAULT_MODE, custom: [] };
+    var cfg = { enabled: true, mode: DEFAULT_MODE, custom: [], exclude: Object.create(null) };
     var reBounded = null;   // pisma ze spacjami (łacina, cyrylica, arabski, dewanagari...)
     var reUnbounded = null; // pisma bez spacji (japoński, chiński, tajski) — dopasowanie podciągiem
 
@@ -393,6 +417,17 @@
             .map(function (x) { return x.trim().toLowerCase(); })
             .filter(Boolean);
     }
+    // [FIX 2026-11-02] „-słowo” = wyjątek: to słowo (dokładnie ta forma) nie jest cenzurowane, nawet gdy jest na liście
+    // wbudowanej albo łapie je rdzeń „kurw*”. Zastępuje dawną opcję „własna lista zamiast wbudowanej” cenzora dźwięku.
+    function splitCustom(list) {
+        var add = [], ex = Object.create(null);
+        list.forEach(function (w) {
+            if (w.charAt(0) === '-') { var x = w.replace(/^-+/, '').trim(); if (x) ex[x] = 1; }
+            else if (w.replace(/\*+$/, '').length >= 2 || /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(w)) add.push(w);   // 1 litera (np. „w”) wycinałaby pół mowy
+        });
+        return { add: add, ex: ex };
+    }
+    function excluded(m) { return !!cfg.exclude[String(m || '').toLowerCase()]; }
 
     // Pisma bez spacji (CJK: han / kana / hangul, oraz tajski) — słowa stykają
     // się bez separatorów, więc granice \p{L} nigdy by nie zadziałały (np.
@@ -419,6 +454,12 @@
         return NO_SPACE_RE.test(String(w));
     }
 
+    // [FIX 2026-11-21] Przekleństwa ZAKRYTE w napisach gwiazdkami/krzyżykami: „k***a”, „ch*j”, „f**k”, „p*******ć”,
+    // samo „****”. W dźwięku filmu padają w całości, a granice \p{L} rozbijały je na kawałki, więc nie było ciszy.
+    // Warunek: 1–3 litery + (≥1 znak maski + litera) albo ≥2 znaki maski. Nie łapie „*śmiech*”, „5*3”, „Mr*”.
+    // [FIX 2026-11-25] Sam ciąg gwiazdek dopiero od 4: „***” to w napisach znak sceny/przerwy, nie zakryte słowo.
+    var MASKED_RE = /(?<![\p{L}\p{N}*#])\p{L}{1,3}(?:[*#]{1,10}\p{L}{1,5}|[*#]{2,10}\p{L}{0,5})(?![\p{L}\p{N}*#])|(?<![\p{L}\p{N}*])\*{4,}(?![\p{L}\p{N}*])/gu;
+
     // Budujemy DWA dopasowywacze:
     //  * bounded   — (?<!\p{L}) słowo (?!\p{L}) — nie łapie 'ass' w 'class'
     //  * unbounded — podciąg — dla pism bez spacji, gdzie granice nie istnieją
@@ -435,6 +476,9 @@
         Object.keys(LISTS).forEach(function (k) { LISTS[k].forEach(add); });
         STEMS.forEach(add);   // [AGENT-EXP] 2026-10-19
         (cfg.custom || []).forEach(add);
+        // wyjątki („-słowo”) wypadają z list wbudowanych; formy złapane rdzeniem pomija excluded() przy dopasowaniu
+        bounded = bounded.filter(function (w) { return !cfg.exclude[w]; });
+        unbounded = unbounded.filter(function (w) { return !cfg.exclude[w]; });
         // [AGENT-EXP] 2026-10-19: „rdzeń*” = rdzeń + dowolne litery (kurw* → kurwa, kurwami, kurwiszon…).
         function pat(w) {
             if (w.length > 2 && w.charAt(w.length - 1) === '*') return esc(w.slice(0, -1)) + '\\p{L}*';
@@ -464,17 +508,21 @@
         var t = String(text || '');
         if (!cfg.enabled || !t) return t;
         if (reBounded === null && reUnbounded === null) rebuild();
-        var sub;
+        var rep;
         if (cfg.mode === 'beep') {
-            sub = '[BEEP]';
+            rep = function () { return '[BEEP]'; };
         } else if (cfg.mode === 'replace') {
-            sub = function (m) { return m.charAt(0) + new Array(m.length).join('*'); };
+            rep = function (m) { return m.charAt(0) + new Array(m.length).join('*'); };
+        } else if (cfg.mode === 'dashes') {
+            rep = function () { return DASH_MASK; };
         } else {
-            sub = ' ';
+            rep = function () { return ' '; };
         }
+        var sub = function (m) { return excluded(m) ? m : rep(m); };   // [FIX 2026-11-02] „-słowo” zostaje
         // Najpierw granice słów (bezpieczniejsze), potem podciągi (CJK / tajski).
         if (reBounded) t = t.replace(reBounded, sub);
         if (reUnbounded) t = t.replace(reUnbounded, sub);
+        t = t.replace(MASKED_RE, sub);   // [FIX 2026-11-21] „k***a” itp. — lektor nie czyta „k gwiazdka a”
         t = t.replace(/\s{2,}/g, ' ')
             .replace(/\s+([,.!?;:…])/g, '$1')
             .replace(TIGHTEN_AFTER, '$1')
@@ -482,11 +530,69 @@
         return t.replace(/^[\s,;:]+/, '').replace(/\s+$/, '');   // [AGENT-EXP] 2026-10-19: bez „, stary.” po wycięciu
     }
 
+    // [AGENT-EXP] 2026-11-17: napisy NA EKRANIE (tryb „Kreski”) — to samo zdanie, ale tylko same słowa zamienione
+    // na kreski. Bez sprzątania spacji i interpunkcji: to widoczny tekst odtwarzacza, nie mowa lektora, więc nic
+    // poza przekleństwem nie może się przesunąć. Użycie: cenzor_main.js (podmiana w DOM napisów).
+    // [FIX 2026-11-25] Kreski dokładnie tej długości co słowo. Wcześniej KAŻDE przekleństwo dostawało 10 kresek,
+    // więc „kurwa” (5) rozciągała napis, a „chuj” (4) też — linia zmieniała szerokość i przeskakiwało zawijanie.
+    function dashMask(word) {
+        var w = String(word || ''), n = 0;
+        for (var i = 0; i < w.length; i++) {
+            var c = w.charCodeAt(i);
+            if (c >= 0xD800 && c <= 0xDBFF && i + 1 < w.length) i++;   // para zastępcza = jeden znak
+            n++;
+        }
+        return new Array(Math.max(2, n) + 1).join('-');
+    }
+
+    function maskText(text) {
+        var t = String(text || '');
+        if (!t) return t;
+        if (!/[\p{L}\p{N}]/u.test(t)) return t;   // [FIX 2026-11-25] sam znak sceny („***”) — nie ruszamy napisu
+        var ms = findMatches(t);
+        if (!ms.length) return t;
+        var out = '', last = 0;
+        ms.forEach(function (m) {
+            if (m.index < last) return;   // nakładające się dopasowania (dwa regexy) — liczy się pierwsze
+            out += t.slice(last, m.index) + dashMask(m.word);
+            last = m.index + String(m.word).length;
+        });
+        return out + t.slice(last);
+    }
+
+    // [FIX 2026-11-02] Gdzie w tekście są przekleństwa: [{ word, index }] (rosnąco). Niezależnie od „cenzura w mowie
+    // lektora wł./wył.” — z tego korzysta wyciszanie oryginalnego dźwięku filmu (cenzor_main.js), które ma własny przełącznik.
+    function findMatches(text) {
+        var t = String(text || ''), out = [], m;
+        if (!t) return out;
+        if (reBounded === null && reUnbounded === null) rebuild();
+        [reBounded, reUnbounded].forEach(function (re) {
+            if (!re) return;
+            re.lastIndex = 0;
+            while ((m = re.exec(t))) {
+                if (!excluded(m[0])) out.push({ word: m[0], index: m.index });
+                if (m.index === re.lastIndex) re.lastIndex++;
+            }
+        });
+        // [FIX 2026-11-21] zakryte gwiazdkami — tylko tam, gdzie żadna lista nic nie znalazła
+        MASKED_RE.lastIndex = 0;
+        while ((m = MASKED_RE.exec(t))) {
+            var mi = m.index, me = mi + m[0].length;
+            var dup = out.some(function (o) { return o.index < me && o.index + String(o.word).length > mi; });
+            if (!dup && !excluded(m[0])) out.push({ word: m[0], index: mi });
+        }
+        return out.sort(function (a, b) { return a.index - b.index; });
+    }
+
     function applySettings(s) {
         if (!s || typeof s !== 'object') return;
         if (s.censorEnabled !== undefined) cfg.enabled = !!s.censorEnabled;
-        if (s.censorMode !== undefined && ['remove', 'beep', 'replace'].indexOf(s.censorMode) >= 0) cfg.mode = s.censorMode;
-        if (s.censorCustomWords !== undefined) cfg.custom = parseCustom(s.censorCustomWords);
+        if (s.censorMode !== undefined && ['remove', 'beep', 'replace', 'dashes'].indexOf(s.censorMode) >= 0) cfg.mode = s.censorMode;
+        if (s.censorCustomWords !== undefined) {
+            var sp = splitCustom(parseCustom(s.censorCustomWords));   // [FIX 2026-11-02] „-słowo” = wyjątek
+            cfg.custom = sp.add;
+            cfg.exclude = sp.ex;
+        }
         reBounded = null; reUnbounded = null; // przebuduj przy najbliższym tekście
     }
 
@@ -500,10 +606,15 @@
         return n + (cfg.custom || []).length;
     }
 
-    global.Censor = {
+    var api = {
         applyText: applyText,
+        maskText: maskText,   // [AGENT-EXP] 2026-11-17: napisy na ekranie (kreski zamiast przekleństw)
+        findMatches: findMatches,   // [FIX 2026-11-02] wyciszanie dźwięku filmu
         applySettings: applySettings,
         langCount: langCount,
         wordCount: wordCount
     };
+    global.__lektorCensor = api;
+    // stara nazwa tylko na stronach rozszerzenia — na stronach z filmem (świat MAIN) nie zajmujemy globalnego „Censor”
+    try { if (global.location && global.location.protocol === 'chrome-extension:') global.Censor = api; } catch (e) {}
 })(typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : this));

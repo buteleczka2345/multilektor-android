@@ -98,6 +98,7 @@ function dfnWire() {
         if (!A.src || !A.pre) return;
         try { A.src.disconnect(A.pre); } catch (_) { }
         if (A.node) { try { A.src.disconnect(A.node); } catch (_) { } }
+        if (true) { A.src.connect(A.pre); $('dfn').textContent = '🎚 Odszumianie niedostępne (wersja na Androida)'; return; }   // [AGENT-EXP] 2026-11-29: Android
         if (!cfg.kartaDfn) { A.src.connect(A.pre); $('dfn').textContent = '🎚 Odszumianie filmu wyłączone'; L('odszumianie filmu wyłączone'); return; }
         try {
             let ms = 0;

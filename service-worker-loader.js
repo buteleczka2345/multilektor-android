@@ -1,6 +1,5 @@
 import './src/background/background.js';
-// [AGENT-EXP] 2026-10-24: Android — glos_bg.js wyłączony: przy starcie woła chrome.windows (brak na Androidzie), a dyktowanie
-// i film w karcie otwierają okna komputerowe.
+// [AGENT-EXP] 2026-11-29: Android — glos_bg.js wyłączony: woła chrome.windows (brak na Androidzie), dyktowanie i film w karcie otwierają okna komputerowe.
 // import './glos/glos_bg.js'; // 🎤 mój głos → tekst, 🎧 film w karcie → napisy (Alt+Shift+1 / Alt+Shift+2)
 
 // ===== Diagnostyka: łap błędy service workera i zapisuj do storage (zobaczysz je w popupie) =====

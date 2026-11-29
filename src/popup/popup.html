@@ -24,6 +24,8 @@
             </div>
             <!-- OPTIONS-PAGE: ikona otwierająca stronę ustawień -->
             <select class="ui-lang" data-ui-lang data-noi18n title="Język interfejsu / Interface language" aria-label="Język interfejsu / Interface language"><option value="auto">Auto</option><option value="pl">PL</option><option value="en">EN</option></select><!-- [AGENT-EXP] 2026-10-21 -->
+            <!-- [AGENT-EXP] 2026-10-26: 🧩 edycja układu modułów popupu -->
+            <button id="layoutEditBtn" class="icon-btn edit" type="button" title="Edytuj układ popupu (przestaw, schowaj, przenieś moduły)" aria-pressed="false">✏️</button>
             <button id="openOptionsBtn" class="icon-btn" type="button" title="Wszystkie ustawienia (strona HTML)">⚙️</button>
         </header>
         <nav class="tabs" role="tablist">
@@ -31,15 +33,32 @@
             <button class="tab" type="button" role="tab" data-tab="napisy">Napisy</button>
             <button class="tab" type="button" role="tab" data-tab="glosy">Głosy</button>
             <button class="tab" type="button" role="tab" data-tab="narzedzia">Narzędzia</button>
+            <button class="tab" type="button" role="tab" data-tab="moje" hidden>★ Moje</button><!-- [AGENT-EXP] 2026-10-26: własna zakładka (pusta = schowana) -->
         </nav>
+        <!-- [AGENT-EXP] 2026-10-26: pasek trybu edycji układu (widoczny tylko w trybie ✏️) -->
+        <div id="layoutEditBar" class="mod-editbar" hidden>
+            <div class="mod-editbar-txt"><b>✏️ Edycja układu</b><span>Przeciągnij ⠿ albo użyj ↑ ↓. Moduł upuszczony na zakładkę przechodzi do niej.</span></div>
+            <div class="mod-editbar-btns">
+                <button id="layoutResetBtn" class="btn small" type="button" title="Wszystkie moduły wracają na swoje miejsca">↺ Domyślny</button>
+                <button id="layoutMoreBtn" class="btn small" type="button" title="Strony, na których moduł się pokazuje, i zakładka na start — w Ustawieniach">⚙ Więcej</button>
+                <button id="layoutDoneBtn" class="btn primary small" type="button">✓ Gotowe</button>
+            </div>
+        </div>
     </div>
 
     <!-- ================= LEKTOR ================= -->
     <section class="pane" data-pane="lektor" role="tabpanel">
-        <div class="card hero switch-row">
+
+        <!-- [AGENT-EXP] 2026-11-14: jedno miejsce, w którym widać, co NAPRAWDĘ robi lektor i cenzor -->
+        <div class="card" data-mod="status" id="statusCard">
+            <div class="card-head"><b>Status</b><span style="display:flex;align-items:center;gap:6px;"><!-- [AGENT-EXP] 2026-11-26 --><button type="button" class="mini" id="statusRefresh" style="width:28px;font-size:12px;" title="Odśwież napisy: zapomnij napisy tego filmu i przeładuj stronę">🔄</button><span class="pill" id="statusPill">—</span></span></div>
+            <div id="statusLines" class="footnote">—</div>
+        </div>
+        <div class="card hero switch-row" data-mod="lektor">
             <div class="lbl">
                 <b>Lektor</b>
                 <span>Włącz / wyłącz czytanie napisów</span>
+                <span id="lektorSourceLine" style="display:none;"></span><!-- [FIX 2026-11-02] „czytam z: …” -->
             </div>
             <label class="switch">
                 <input type="checkbox" id="enableToggle" checked>
@@ -47,62 +66,152 @@
             </label>
         </div>
 
+        <!-- [FIX 2026-11-02] 📋 lektor tylko na domenach z białej listy (domyślnie WŁ.) + stan aktywnej karty -->
+        <div class="card" data-mod="domeny">
+            <label class="check" title="Lektor uruchamia się tylko na stronach z białej listy (Ustawienia → 📋 Białe i czarne listy domen). Na innych stronach nie działa i nie zużywa procesora. Wyłączone = lektor wszędzie, gdzie się uruchomi."><input type="checkbox" id="domainListsCheck" checked> 📋 Tylko domeny z listy</label>
+            <div class="footnote" id="domainStateLine"></div>
+            <div class="btn-row" style="margin-top:6px;">
+                <button id="domainAddBtn" class="btn small" type="button" style="display:none;">➕ Dodaj tę stronę</button>
+                <button id="domainEditBtn" class="btn small" type="button">✏️ Edytuj listy</button>
+            </div>
+        </div>
+
         <!-- [AGENT-EXP] 2026-10-17: wybór silnika mowy (ten sam klucz ttsEngine co w Ustawieniach) + kropka serwera -->
-        <div class="card">
+        <div class="card" data-mod="silnik">
             <div class="card-head">
                 <b>🗣 Silnik mowy</b>
                 <span class="pill" id="ttsEngineState"><span id="ttsEngineDot" class="dot"></span><span id="ttsEngineText">…</span></span>
             </div>
             <select id="ttsEngineSelect">
                 <!-- [AGENT-EXP] 2026-10-24: Matcha 🌐 domyślna (na górze); Sherpa bez wbudowanego głosu — tylko pobrane/własne -->
+                <!-- [FIX 2026-11-02] dwie grupy: bez serwera / jeden silnik serwerowy (własny adres + gotowe ustawienia znanych serwerów) -->
+                <optgroup label="W przeglądarce — bez serwera">
                 <option value="matcha">Matcha-TTS-PL 🌐 — w przeglądarce (domyślny) lub serwer :9000</option>
                 <option value="sherpa">Sherpa / Piper — pobrane głosy (Języki świata)</option>
                 <!-- [AGENT-EXP] 2026-10-21: 🗣 Web Speech API (jak DubMog Standard) -->
                 <option value="browser">Głos przeglądarki (Google / Microsoft) — darmowy, bez serwera</option>
-                <option value="xtts">XTTS v2 (TTS2) — serwer :8000</option>
-                <option value="audio8">Audio8 ONNX INT8 — serwer :9300 (wolny)</option>
-                <option value="f5">Lektor Marek (F5-TTS) — serwer :9400</option>
-                <option value="pocket">Pocket-TTS-PL — serwer :9200</option>
-                <option value="omnivoice">OmniVoice — serwer :9100 (GPU)</option>
+                <option value="supertonic">Supertonic 3 (VoxNemesis) — wbudowany, CPU / GPU</option>
+                </optgroup>
+                <optgroup label="Serwer lokalny (WebSocket)">
+                <option value="server">Serwer lokalny — własny adres</option>
+                <option value="xtts">XTTS v2 (TTS2) — :8000</option>
+                <option value="audio8">Audio8 ONNX INT8 — :9300 (wolny)</option>
+                <option value="f5">Lektor Marek (F5-TTS) — :9400</option>
+                <option value="pocket">Pocket-TTS-PL — :9200</option>
+                <option value="omnivoice">OmniVoice — :9100 (GPU)</option>
+                <option value="kokoro">Kokoro — :9500 (GPU)</option>
+                </optgroup>
             </select>
-            <div class="footnote" id="ttsEngineHint">Zielona kropka = serwer odpowiada. Najpierw uruchom serwer (np. start_xtts_auto.bat w folderze tts2).</div>
+            <div id="srvRow" class="field" style="display:none;">
+                <label class="field-label" for="serverUrlInput">Adres serwera (ws://…)</label>
+                <input type="text" id="serverUrlInput" class="text-input" placeholder="ws://127.0.0.1:9000" spellcheck="false">
+            </div>
+            <div class="footnote" id="ttsEngineHint">—</div>
             <!-- [AGENT-EXP] 2026-10-17: głos dla wybranego silnika (przeniesione ze strony Ustawienia) -->
-            <!-- [AGENT-EXP] 2026-10-24: wariant Matcha w przeglądarce (głosy 🌐) — tylko 2 (test: reszta wolniejsza) -->
-            <!-- [AGENT-EXP] 2026-10-24: Android — bez listy wariantów: wariant włącza się sam z pobranego pliku (INT8 / dodatek F32), „Włącz” w Językach świata -->
+            <!-- [AGENT-EXP] 2026-11-02: lista „Matcha 🌐 — wariant” usunięta — wariant wybiera „Włącz” w „Języki świata” -->
             <div id="ttsVoiceRow" class="field" style="display:none;">
                 <label class="field-label" id="ttsVoiceLabel" for="ttsVoiceSelect">Głos</label>
                 <select id="ttsVoiceSelect"></select>
                 <input id="ttsVoiceText" class="text-input" type="text" placeholder="default lub ID z voices\" style="display:none;">
             </div>
-            <!-- [AGENT-EXP] 2026-10-24: Android — blok Supertonic (sprzęt, jakość, stan) usunięty -->
-            <label class="check"><input type="checkbox" id="bufPauzaCheck" checked> Buforuj przy zatrzymanym filmie (po starcie czyta od razu z bufora)</label>
-            <label class="check" title="Gdy przejdziesz na inną kartę, lektor dalej nagrywa kwestie do bufora (nie czyta na głos). Karta z filmem nie zostanie uśpiona przez Chrome."><input type="checkbox" id="bufTloCheck" checked> Buforuj w tle (inna karta) — karta nie jest usypiana</label>
+            <!-- [VOX] 2026-10-20: Supertonic — sprzęt, jakość i stan silnika -->
+            <div id="stRows" class="st-rows" style="display:none;">
+                <div class="st-grid">
+                    <div class="field">
+                        <label class="field-label" for="stBackend">Sprzęt</label>
+                        <select id="stBackend">
+                            <option value="cpu">CPU — procesor</option>
+                            <option value="igpu">GPU zintegrowana</option>
+                            <option value="gpu">GPU dedykowana</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="stSteps">Jakość / szybkość</label>
+                        <select id="stSteps">
+                            <option value="2">2 — najszybciej</option>
+                            <option value="3">3 — szybko</option>
+                            <option value="4">4 — zalecane</option>
+                            <option value="5">5</option>
+                            <option value="6">6 — lepiej</option>
+                            <option value="8">8 — wolniej</option>
+                            <option value="10">10 — najlepsza</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="st-status" id="stStatus">Silnik: —</div>
+            </div>
         </div>
 
-        <div class="card">
+        <!-- [AGENT-EXP] 2026-10-26: buforowanie jako osobny moduł (wcześniej na dole karty silnika) -->
+        <div class="card" data-mod="bufor">
+            <div class="card-head"><b>💾 Buforowanie</b></div>
+            <label class="check" style="margin-top:0;"><input type="checkbox" id="bufPauzaCheck" checked> Buforuj przy zatrzymanym filmie (po starcie czyta od razu z bufora)</label>
+            <label class="check" title="Gdy przejdziesz na inną kartę, lektor dalej nagrywa kwestie do bufora (nie czyta na głos). Karta z filmem nie zostanie uśpiona przez Chrome."><input type="checkbox" id="bufTloCheck" checked> Buforuj w tle (inna karta) — karta nie jest usypiana</label>
+            <!-- [AGENT-EXP] 2026-11-29: zapis/wczytanie bufora przeniesione tu z karty „Nagrywanie / zapas do przodu” -->
+            <div class="btn-row" style="flex-wrap:wrap;">
+                <button id="saveBufferBtn" class="btn ok small" type="button" style="flex:0 0 auto;" title="Zapisuje nagrane kwestie tego filmu z pamięci RAM do jednego pliku .zip w wybranym folderze (każda kwestia osobno + spis czasów + napisy .srt)">💾 Zapisz bufor filmu</button>
+                <!-- [AGENT-EXP] 2026-11-29: wczytanie zapisanego ZIP-a z powrotem do pamięci lektora (dysk 30 dni) -->
+                <button id="loadBufferBtn" class="btn small" type="button" style="flex:0 0 auto;" title="Wczytuje zapisany wcześniej plik .zip z kwestiami — lektor przeczyta film z tych nagrań zamiast nagrywać od nowa (ten sam głos)">📂 Wczytaj bufor filmu</button>
+                <input type="file" id="loadBufferInput" accept=".zip" hidden>
+                <span class="footnote" id="saveBufferInfo" style="margin:0;align-self:center;"></span>
+            </div>
+        </div>
+
+        <div class="card" data-mod="predkosc">
             <div class="card-head"><b>Prędkość lektora</b><span class="pill" id="speedVal">1.0x</span></div>
             <input type="range" id="speedRange" min="0.5" max="3.0" step="0.1" value="1.0">
+            <!-- [AGENT-EXP] 2026-10-26: auto-nadrabianie (klucz autoCatchup, ten sam co w Ustawieniach) -->
+            <label class="check" title="Przyspiesza (najwyżej do 1,8×), gdy kwestia nie mieści się w czasie albo w kolejce czekają następne"><input type="checkbox" id="autoCatchupCheck" checked> Auto-nadrabianie (najwyżej 1,8×, gdy kwestia nie mieści się w czasie)</label>
         </div>
 
-        <div class="card">
+        <div class="card" data-mod="ducking">
             <div class="card-head"><b>Ducking (wyciszanie filmu)</b><span class="pill" id="duckVal">20%</span></div>
             <input type="range" id="duckRange" min="0" max="100" step="5" value="20">
-            <div class="footnote">0 = całkowite wyciszenie · 100 = bez zmian</div>
+            <!-- [FIX 2026-11-02] 🔉 ściszanie tylko na czas mowy lektora (płynne przejścia) -->
+            <label class="check"><input type="checkbox" id="duckWhileCheck"> Ściszaj film tylko, gdy lektor mówi (płynnie, jak w telewizji)</label>
+            <label class="check"><input type="checkbox" id="duckInstantCheck"> Ściszaj i przywracaj natychmiast (bez płynnego przejścia)</label>
         </div>
 
-        <div class="card">
+        <div class="card" data-mod="glosnosc">
             <div class="card-head"><b>Głośność lektora</b><span class="pill" id="volumeVal">100%</span></div>
             <input type="range" id="volumeRange" min="0" max="400" step="5" value="100">
-            <div class="footnote">Głośność samego lektora (niezależna od filmu). Powyżej 100% — wzmocnienie do 400% bez zniekształceń (limiter).</div>
         </div>
 
-        <div class="card">
-            <div class="card-head"><b>Przesunięcie lektora wzgl. wideo</b><span class="pill" id="offsetVal">0 s</span></div>
-            <input type="range" id="offsetRange" min="-10000" max="10000" step="100" value="0">
-            <div class="footnote">Ujemne = lektor mówi WCZEŚNIEJ (np. gdy Netflix buforuje) · dodatnie = później · 0 = bez przesunięcia. Krok: 100 ms.</div>
+        <div class="card" data-mod="zapas"><!-- [AGENT-EXP] 2026-10-25: zapas do przodu na głównej stronie (zamiana z przesunięciem) -->
+            <!-- [AGENT-EXP] 2026-11-16: konkrety zamiast ściany tekstu: GDZIE JESTEM · ILE MAM ZAPASU · ILE BRAKUJE,
+                 pod spodem same przetłumaczone zdania z bufora. Logi silnika schowane w „Diagnostyka”. -->
+            <div class="card-head"><b>Nagrywanie / zapas do przodu</b><span class="pill" id="lookaheadVal">na bieżąco</span></div>
+            <input type="range" id="lookaheadRange" min="0" max="120" step="1" value="3">
+            <div class="rec-head">
+                <div class="rec-col">
+                    <span class="rec-num" id="recPos">—</span>
+                    <span class="rec-cap" id="recPosCap">pozycja w filmie</span>
+                </div>
+                <div class="rec-col rec-right">
+                    <span class="rec-num" id="recBuf">—</span>
+                    <span class="rec-cap" id="recBufCap">zapas do przodu</span>
+                </div>
+            </div>
+            <div class="rec-meter" id="recMeter"><i id="recMeterFill"></i></div>
+            <div class="rec-gap" id="recGap">—</div>
+            <div class="rec-sub-head" id="recListCap">W buforze — przetłumaczone zdania</div>
+            <ol class="rec-list" id="recAhead"><li class="rec-empty">—</li></ol>
+            <div class="footnote" id="recDetail">—</div>
+            <details class="rec-diag" id="recDiag">
+                <summary>🛠 Diagnostyka (źródło napisów, silnik, logi)</summary>
+                <div class="footnote ok" id="recTelemetry">—</div>
+                <div class="footnote scroll pre" id="recLog">—</div>
+            </details>
         </div>
 
-        <div class="card">
+        <div class="card" data-mod="pasek">
+            <div class="card-head"><b>📊 Pasek lektora</b></div>
+            <label class="check" style="margin-top:0;"><input type="checkbox" id="lektorBarCheck"> Pokazuj na filmie</label>
+            <!-- [AGENT-EXP] 2026-11-26: przełącznik panelu 🎤 (lektorPanelOn, jak w Ustawieniach); opis kolorów usunięty na życzenie -->
+            <label class="check"><input type="checkbox" id="lektorPanelCheck"> Pokazuj panel „🎤 Lektor — co mówię”</label>
+        </div>
+
+        <div class="card" data-mod="test">
             <div class="card-head"><b>Test lektora</b><span class="pill" id="testStatus">—</span></div>
             <div class="btn-row">
                 <button id="testBtn" class="btn primary" type="button" title="Odtwarza „To jest test lektora” wybranym silnikiem">▶ Test lektora</button>
@@ -114,37 +223,35 @@
 
     <!-- ================= NAPISY ================= -->
     <section class="pane" data-pane="napisy" role="tabpanel" hidden>
-        <div class="card">
+        <div class="card" data-mod="calenapisy">
             <div class="card-head"><b>Całe napisy — na żądanie</b></div>
             <button id="fullSubsBtn" class="btn primary" type="button">⬇ Pobierz całe napisy (ten film)</button>
-            <div class="footnote warn" id="fullSubsStatus">Działa na każdej stronie z filmem. Bez kliknięcia lektor czyta w locie i nic nie pobiera.</div>
-            <button id="findSubsBtn" class="btn mt" type="button">🔍 Znajdź napisy na stronie (raz — zapisze w pamięci)</button>
-            <div class="footnote info" id="findSubsStatus">Gdy lektor nie widzi napisów w locie: włącz film z napisami na ekranie i kliknij. Potem lektor patrzy tylko w to miejsce.</div>
+            <div class="footnote warn" id="fullSubsStatus">—</div>
+            <!-- [FIX 2026-11-22] lektor szuka miejsca napisów SAM (IT, Kreator, wbudowane) — przycisk tylko zapomina stare
+                 miejsce i szuka od nowa (gdy lektor czyta nie to, co trzeba, albo milczy po zmianie strony) -->
+            <button id="findSubsBtn" class="btn small mt" type="button">↺ Szukaj miejsca napisów od nowa</button>
+            <div class="footnote info" id="findSubsStatus">—</div>
+            <!-- [FIX 2026-11-02] eksport przetłumaczonych napisów (to, co czyta lektor) do .srt -->
+            <button id="exportSrtBtn" class="btn mt" type="button">💾 Zapisz napisy PL do pliku .srt</button>
+            <div class="footnote" id="exportSrtStatus">—</div>
         </div>
 
-        <div class="card">
-            <div class="card-head"><b>Napisy na YouTube</b></div>
-            <label class="check" style="margin-top:0;"><input type="checkbox" id="ytAutoCheck"> Zawsze pobieraj całe napisy automatycznie</label>
-            <div class="field">
-                <label class="field-label" for="ytSourceSelect">Źródło napisów</label>
-                <select id="ytSourceSelect">
-                    <option value="imt">Immersive Translate</option>
-                    <option value="auto">Własne: pobierz napisy (SRT) + tłumacz Chrome</option>
-                </select>
-            </div>
+        <!-- [FIX 2026-11-10] 🧪 Kreator napisów w POPUPIE (wcześniej tylko w Ustawieniach): wskazanie napisów
+             myszką na karcie z filmem, lista własnych źródeł tej strony, wpis selektora z ręki. Zapis wyboru robi
+             tło (popup zamyka się w chwili kliknięcia w stronę) — patrz KREATOR_PICK_SAVE w background.js. -->
+        <div class="card" data-mod="kreator">
+            <div class="card-head"><b>🧪 Kreator napisów — wskaż na ekranie</b><span class="pill" id="kreatorPill">—</span></div>
+            <button id="kreatorPickBtn" class="btn primary" type="button">🎯 Wskaż napisy myszką</button>
+            <div class="footnote" id="kreatorStatus">—</div>
+            <!-- [FIX 2026-11-22] karta odchudzona: zdublowany „🔍 automat” usunięty (jest w karcie „Całe napisy” wyżej),
+                 ręczny selektor i lista wszystkich domen — tylko w Ustawieniach (przycisk niżej). Przełącznik pokazujemy
+                 dopiero, gdy domena ma choć jedno własne źródło. -->
+            <label class="check" id="kreatorOnRow" style="display:none;"><input type="checkbox" id="kreatorOn"> Używaj własnych źródeł na tej domenie</label>
+            <div id="kreatorList" class="kreator-list"></div>
+            <button id="kreatorMoreBtn" class="btn small mt" type="button">⚙ Ręczny selektor i wszystkie domeny — Ustawienia</button>
         </div>
 
-        <div class="card">
-            <div class="card-head"><b>Napisy na Prime Video</b></div>
-            <select id="primeSourceSelect">
-                <option value="both">Wbudowane + Immersive Translate</option>
-                <option value="immersive">Tylko Immersive Translate</option>
-                <option value="native">Tylko wbudowane</option>
-            </select>
-            <div class="footnote">iQIYI: zawsze czyta napisy przez Immersive Translate (PL).</div>
-        </div>
-
-        <div class="card">
+        <div class="card" data-mod="plik">
             <div class="card-head"><b>Napisy z pliku</b><span class="pill" id="fileSubsStatus">brak</span></div>
             <input type="file" id="fileSubsInput" accept=".srt,.vtt,.sbv,.ass,.ssa,.txt,.sub,.smi,.lrc,.dfxp,.ttml" style="display:none;">
             <input type="file" id="fileSubsFolderInput" webkitdirectory directory multiple style="display:none;">
@@ -154,10 +261,10 @@
             </div>
             <select id="fileSubsFileSelect" class="mt" style="display:none;"></select>
             <button id="fileSubsClear" class="btn danger small mt" type="button">✕ Usuń wczytane napisy</button>
-            <div class="footnote" id="fileSubsDetail">Napisy z pliku należą do filmu w tej karcie (inne strony ich nie czytają; po powrocie do filmu wracają). Odtwórz film — lektor czyta wg czasu z pliku, suwak nagrywa jak zawsze.</div>
+            <div class="footnote" id="fileSubsDetail">—</div>
         </div>
 
-        <div class="card">
+        <div class="card" data-mod="bazy">
             <div class="card-head"><b>🌐 Szukaj w bazach napisów</b><span class="pill" id="dbStatus"></span></div>
             <div class="inline-fields">
                 <input type="text" id="dbQuery" class="text-input" placeholder="tytuł filmu / serialu">
@@ -173,32 +280,21 @@
                 <button id="dbSearchBtn" class="btn primary" type="button" style="flex:0 0 auto;">🔍 Szukaj</button>
             </div>
             <div id="dbResults" class="list-box flush" style="display:none;"></div>
-            <div class="footnote" id="dbDetail">OpenSubtitles.org działa od razu. OpenSubtitles.com i SubDL — po wpisaniu darmowego klucza w Ustawieniach (⚙️). Klik w wynik = wczytaj do lektora.</div>
+            <div class="footnote" id="dbDetail">—</div>
         </div>
 
-        <div class="card">
-            <div class="card-head"><b>Nagrywanie / zapas do przodu</b><span class="pill" id="lookaheadVal">na bieżąco</span></div>
-            <input type="range" id="lookaheadRange" min="0" max="120" step="1" value="3">
-            <div class="footnote" id="recDetail">0 = na bieżąco (bez nagrywania) · przesuń w prawo, aby nagrywać czysty lektor z zapasem N minut do przodu. Powrót na 0 kończy nagrywanie — nagranie zostaje w buforze, zapiszesz je przyciskiem ⬇ na stronie.</div>
-            <div class="footnote ok" id="recTelemetry">—</div>
-            <div class="footnote scroll" id="recLog">—</div>
-            <div class="btn-row">
-                <button id="saveBufferBtn" class="btn ok small" type="button" style="flex:0 0 auto;" title="Zapisuje nagrane kwestie tego filmu z pamięci RAM do jednego pliku .zip w Pobranych (każda kwestia osobno + spis czasów + napisy .srt)">💾 Zapisz bufor filmu</button>
-                <span class="footnote" id="saveBufferInfo" style="margin:0;align-self:center;"></span>
-            </div>
+        <div class="card" data-mod="przesuniecie"><!-- [AGENT-EXP] 2026-10-25: przesunięcie lektora tu (zamiana z zapasem do przodu) -->
+            <div class="card-head"><b>Przesunięcie napisów (lektor + cenzor)</b><span class="pill" id="offsetVal">0 s</span></div>
+            <input type="range" id="offsetRange" min="-10000" max="10000" step="100" value="0">
+            <label class="check" title="Na filmie pojawiają się kwestie z pobranego pliku przesunięte tym suwakiem (przekleństwa na czerwono, 🔇 = film wyciszony). Tekst ma się pojawiać razem z głosem."><input type="checkbox" id="offsetPreviewCheck"> 👁 Podgląd napisów na ekranie (sprawdź przesunięcie)</label>
         </div>
     </section>
 
     <!-- ================= GŁOSY ================= -->
     <section class="pane" data-pane="glosy" role="tabpanel" hidden>
-        <div class="card">
-            <!-- [AGENT-EXP] 2026-10-24: wbudowany głos Sherpa usunięty z paczki — w jego miejscu Matcha 🌐 -->
-            <div class="card-head"><b>Głos lektora</b></div>
-            <div class="footnote info">🌐 Domyślny lektor: Matcha-TTS-PL w przeglądarce (bez serwera). Głos Matchy wybierzesz w zakładce z silnikiem mowy. Sherpa / Piper czyta głosami pobranymi w „Języki świata” albo wskazanymi z plików (poniżej).</div>
-        </div>
 
-        <div class="card">
-            <div class="card-head"><b>Własny głos (Sherpa/Piper z plików)</b></div>
+        <div class="card" data-mod="wlasnyglos">
+            <div class="card-head"><b>Własny głos (Sherpa/Piper lub Matcha z folderu)</b><!-- [AGENT-EXP] 2026-11-02 --></div>
             <input type="file" id="customVoiceInput" accept=".onnx,.txt,.json" multiple webkitdirectory style="display:none;">
             <div id="customVoiceList"></div>
             <button id="customVoiceBtn" class="btn mt" type="button">📂 Wskaż pliki własnego głosu (onnx + txt + json)</button>
@@ -206,7 +302,7 @@
             <div class="footnote warn" id="customVoiceStatus">—</div>
         </div>
 
-        <div class="card">
+        <div class="card" data-mod="jezyki">
             <div class="card-head"><b>🌐 Języki świata — pobieranie głosów</b></div>
             <input type="text" id="langSearch" class="text-input" placeholder="Szukaj języka (np. niemiecki, arabski, EN)…">
             <div class="btn-row">
@@ -219,33 +315,66 @@
                     <option value="piper">Tylko Piper</option>
                     <option value="coqui">Tylko Coqui (jakość!)</option>
                     <option value="matcha">Tylko Matcha 🌐 (w przeglądarce)</option><!-- [AGENT-EXP] 2026-10-24 -->
+                    <option value="supertonic">Tylko Supertonic 🌐 (w przeglądarce)</option><!-- [AGENT-EXP] 2026-10-24 -->
                 </select>
             </div>
             <div class="footnote warn" id="langStoreStatus">Ładuję katalog modeli…</div>
             <div id="langStoreList" class="list-box"></div>
-            <div class="footnote">Model MMS ≈ 114 MB na język. Pobrany głos trafia na listę „Własny głos” i staje się aktywny. Źródło: HuggingFace (MMS: Meta, lic. CC-BY-NC; Piper: lic. MIT).</div>
         </div>
 
-        <div class="card">
-            <div class="card-head"><b>🤬 Cenzura przekleństw</b><span class="pill">wszystkie języki</span></div>
-            <button id="censorToggleBtn" class="btn ok" type="button">🤬 Cenzura: WŁĄCZONA</button>
+        <!-- [FIX 2026-11-02] JEDEN cenzor (wcześniej dwa: mowa lektora tutaj, dźwięk filmu w Ustawieniach — z osobnymi listami) -->
+        <div class="card" data-mod="cenzura">
+            <div class="card-head"><b>🤬 Cenzor przekleństw</b><span class="pill">jedna lista</span></div>
+            <label class="check"><input type="checkbox" id="censorSpeechCheck"> 🗣 Wyciszaj w mowie lektora (to, co czyta)</label>
             <select id="censorModeSelect" class="mt">
                 <option value="remove">Usuń słowo (cicho) — zalecane</option>
                 <option value="beep">[BEEP] (obcy głos wypowie na głos)</option>
                 <option value="replace">Gwiazdki (k****)</option>
+                <option value="dashes">Kreski (---------- w napisach)</option>
             </select>
-            <input type="text" id="censorCustomWords" class="text-input mt" placeholder="Własne słowa po przecinku (każdy język)…">
+            <label class="check"><input type="checkbox" id="cenzorOnCheck"> 🔇 Dźwięk filmu — pobrane napisy (YouTube, Netflix, HBO Max)</label>
+            <label class="check"><input type="checkbox" id="cenzorLiveCheck"> 🔇 Dźwięk filmu — tryb live (napisy z ekranu)</label>
+            <!-- [AGENT-EXP] 2026-11-28 (przeniesione z ⏱ Czasy ciszy): cisza na całe zdanie; suwaki dokładają ciszę przed i po zdaniu -->
+            <label class="check"><input type="checkbox" id="czSentence"> Wyciszaj całe zdanie z przekleństwem</label>
+            <!-- [FIX 2026-11-16] kto ma pierwszeństwo: pobrane napisy / plik+live / live (ekran) -->
+            <select id="cenzorPriority" class="mt" title="Skąd brać napisy — dla cenzora (wyciszanie dźwięku filmu) i lektora: pobrane napisy czy napisy z ekranu (live, np. Immersive Translate)">
+                <option value="file">Priorytet: pobrane napisy (lektor + cenzor; live po końcu pliku)</option>
+                <option value="hybrid">Priorytet: plik + live 30 s przed końcem pliku</option>
+                <option value="live">Priorytet: napisy z ekranu (lektor + cenzor, plik pomijany)</option>
+            </select>
+            <input type="text" id="censorCustomWords" class="text-input mt" placeholder="Własne słowa po przecinku; -słowo = wyjątek…">
             <div class="footnote warn" id="censorStatus">—</div>
-            <div class="footnote" id="censorScopeNote">Działa dla WSZYSTKICH języków naraz (własne słowa + wbudowane listy). Ustawienia zapisują się na stałe.</div>
+            <!-- [DIAG 2026-11-26] jakie słowo wyciszyło film (ostatnie 50) -->
+            <details class="mt" id="cenzorDiagBox">
+                <summary>🔎 Diagnostyka: co wyciszył cenzor</summary>
+                <div id="cenzorDiagLog" style="max-height:150px;overflow:auto;font-size:11px;white-space:pre-wrap;border:1px solid rgba(128,128,128,.4);border-radius:6px;padding:4px;margin-top:4px">—</div>
+                <button type="button" id="cenzorDiagClear" class="mt">Wyczyść</button>
+            </details>
+        </div>
+
+        <!-- [AGENT-EXP] 2026-11-14: czasy ciszy cenzora — same suwaki, bez opisów -->
+        <div class="card" data-mod="cenzorCzasy">
+            <div class="card-head"><b>⏱ Czasy ciszy cenzora</b></div>
+            <div class="field">
+                <label class="field-label" for="czBuffer">Wstecz <span class="pill" id="czBufferVal">500 ms</span></label>
+                <input type="range" id="czBuffer" min="0" max="3000" step="50" value="500">
+            </div>
+            <div class="field">
+                <label class="field-label" for="czHold">Przód <span class="pill" id="czHoldVal">100 ms</span></label>
+                <input type="range" id="czHold" min="0" max="2000" step="50" value="100">
+            </div>
+            <div class="field">
+                <label class="field-label" for="czRate">Tempo tekstu <span class="pill" id="czRateVal">0,60×</span></label>
+                <input type="range" id="czRate" min="0.25" max="2.5" step="0.05" value="0.6">
+            </div>
         </div>
     </section>
 
     <!-- ================= NARZĘDZIA ================= -->
     <section class="pane" data-pane="narzedzia" role="tabpanel" hidden>
         <!-- 🎙 Głos i napisy (glos/*): mój głos → tekst, film w karcie → napisy + czytanie -->
-        <div class="card" id="gnBox">
+        <div class="card" id="gnBox" data-mod="glosnapisy" style="display:none"><!-- [AGENT-EXP] 2026-11-29: Android — dyktowanie i film w karcie wymagają chrome.windows -->
             <div class="card-head"><b>🎙 Głos i napisy</b></div>
-            <p class="desc">Mów do mikrofonu → tekst w polu z kursorem; albo dźwięk filmu z karty → polskie napisy + czytanie.</p>
             <button id="gnGlosBtn" class="gn-big c1" type="button">🎤 Mój głos → tekst (Alt+Shift+1)</button>
             <button id="gnKartaBtn" class="gn-big c2" type="button">🎧 Film w tej karcie → napisy (Alt+Shift+2)</button>
             <button id="gnHistBtn" class="gn-big c3" type="button">📜 Napisy na bieżąco (okienko)</button>
@@ -299,27 +428,35 @@
             </details>
         </div>
 
-        <div class="card">
+        <div class="card" data-mod="lowca">
             <div class="card-head"><b>🔍 Łowca napisów</b></div>
-            <p class="desc">Na żądanie: przeszuka stronę i zapisze kontenery do Kreatora napisów.</p>
             <div class="btn-row" style="margin-top:0;">
                 <button id="lowcaStartBtn" class="btn primary" type="button">🔍 Szukaj napisów</button>
                 <button id="lowcaStopBtn" class="btn danger" type="button" style="display:none;">⏹ Stop</button>
             </div>
-            <label class="check"><input type="checkbox" id="lowcaGuiCheck"> Pokazuj GUI Łowcy (przycisk CC na każdej stronie z filmem)</label>
-            <div class="footnote" id="lowcaStatus">Wstrzykuje skrypt do karty dopiero po kliknięciu — bez ciągłego nasłuchu.</div>
+            <div class="footnote" id="lowcaStatus">—</div>
             <div id="lowcaItems" class="mini-list" style="display:none;"></div>
+            <!-- [FIX 2026-11-22] Łowca od pierwszej milisekundy strony (jednorazowe przeładowanie) — gdy zwykłe szukanie nic nie dało -->
+            <button id="lowcaFreshBtn" class="btn small mt" type="button" style="display:none;">↻ Szukaj od startu strony (przeładuje kartę)</button>
+            <label class="check"><input type="checkbox" id="lowcaGuiCheck"> Pokazuj przycisk CC Łowcy na stronach www</label>
         </div>
 
-        <div class="card">
+        <div class="card" data-mod="ait">
             <div class="card-head"><b>🤖 AI Subtitle Translator</b></div>
-            <p class="desc">Wgraj plik z napisami, ustaw prompt i przetłumacz wbudowanym AI Chrome — potem pobierz .srt lub wczytaj do lektora.</p>
             <button id="aitOpenBtn" class="btn" type="button">🤖 Otwórz AI Subtitle Translator (ustawienia)</button>
         </div>
     </section>
 
-    <div class="footnote app-foot">Ustawienia zapisują się automatycznie.</div>
+    <!-- [AGENT-EXP] 2026-10-26: ★ Moje — zakładka na moduły przeniesione przez użytkownika -->
+    <section class="pane" data-pane="moje" role="tabpanel" hidden></section>
 
+
+    <!-- [AGENT-EXP] 2026-10-26: 🧩 układ modułów — zwykłe skrypty, działają przed modułem popup.js -->
+    <script src="../../assets/domain_lists.js"></script><!-- [FIX 2026-11-02] 📋 listy domen -->
+    <script src="./layout_shared.js"></script>
+    <script src="./popup_layout.js"></script>
+
+    <script src="./engine_dropdown.js"></script><!-- [AGENT-EXP] 2026-11-29: lista silnika — wybór tylko klikiem -->
     <script type="module" src="./popup.js"></script>
     <script type="module" src="../../glos/popup_glos.js"></script>
 </body>

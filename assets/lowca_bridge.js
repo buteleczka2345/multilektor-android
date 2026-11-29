@@ -75,6 +75,29 @@
     } catch (e) {}
   });
 
+  // [AGENT-EXP] 2026-11-06: 📌 „Zapamiętaj to źródło” (przycisk przy najlepszym znalezisku Łowcy) — zapis dla
+  // domeny w chrome.storage.local (domainSubPin) + zapamiętanie strony (lowcaSites), żeby Łowca i lektor startowały
+  // same na kolejnych filmach, a napisy były brane z tego źródła.
+  function sendPinState() {
+    try {
+      chrome.storage.local.get('domainSubPin', function (r) {
+        var m = (r && r.domainSubPin) || {};
+        var e = m[host] || null;
+        try { window.postMessage({ __lowca: 'cmd', cmd: 'pin', on: !!(e && e.on), label: (e && e.label) || '' }, '*'); } catch (e2) {}
+      });
+    } catch (e) {}
+  }
+  window.addEventListener('ush:pin', function (ev) {
+    try {
+      var d = (ev && ev.detail) || {};
+      chrome.runtime.sendMessage({ action: 'LOWCA_PIN', host: host, on: !!d.on, label: cleanStr(d.label || '', 60), url: cleanStr(d.url || '', 300) }, function () {
+        void chrome.runtime.lastError;
+        sendPinState();
+      });
+    } catch (e) {}
+  });
+  [0, 900, 2600].forEach(function (ms) { setTimeout(sendPinState, ms); });   // hunter może jeszcze nie nasłuchiwać
+
   // Zmiana stanu sesji huntera -> background (licznik/popup).
   window.addEventListener('ush:session', function (ev) {
     try {
@@ -194,11 +217,17 @@
       } catch (e) { res(''); }
     });
   }
+  // [AGENT-EXP] 2026-11-29: „Czytaj poza kartą” = odznaczone „Wyciszaj kartę w tle”
+  var lowcaReadBg = false;
+  try {
+    chrome.storage.local.get('autoMuteHidden', function (r) { lowcaReadBg = !!r && r.autoMuteHidden === false; });
+    chrome.storage.onChanged.addListener(function (ch, a) { if (a === 'local' && ch.autoMuteHidden) lowcaReadBg = ch.autoMuteHidden.newValue === false; });
+  } catch (e) {}
   window.addEventListener('message', function (ev) {
     try {
       var d = ev && ev.data;
       if (!d || !d.__lowca_ocr_say || ev.source !== window) return;
-      if (!ocrLektorOn || document.visibilityState !== 'visible') return;
+      if (!ocrLektorOn || (document.visibilityState !== 'visible' && !lowcaReadBg)) return;   // [AGENT-EXP] 2026-11-29: „Czytaj poza kartą”
       var text = String(d.__lowca_ocr_say.text || '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim();
       if (!text) return;
       var lang = String(d.__lowca_ocr_say.lang || '');
@@ -220,7 +249,9 @@
   window.addEventListener('message', function (ev) {
     try {
       var d = ev && ev.data;
-      if (!d || !d.__lowca_xhr) return;
+      // [FIX 2026-11-02] tylko z tej samej ramki (Łowca w świecie MAIN) — jak pozostałe kanały mostka; obce ramki
+      // (reklamy, odtwarzacze z innych domen) nie mogą już zlecać pobierania przez rozszerzenie.
+      if (!d || !d.__lowca_xhr || ev.source !== window) return;
       var q = d.__lowca_xhr;
       chrome.runtime.sendMessage(
         { action: 'LOWCA_XHR', id: q.id, url: q.url, headers: q.headers || {} },

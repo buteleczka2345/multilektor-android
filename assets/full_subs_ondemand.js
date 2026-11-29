@@ -90,6 +90,73 @@ if (!('__lektorBufPauza' in window)) {
     var state = { found: false, cues: 0, lang: '', busy: false, status: '' };
     var items = null, token = 0, loopTimer = null, video = null, videoSrc = '';
     var played = new Set(), preloaded = new Set(), lastNow = -1;
+
+    // [AGENT-EXP] 2026-11-06: te same kwestie dostaje 🤐 cenzor (cenzor_main.js, świat MAIN).
+    // Wcześniej napisy pobrane „na żądanie” czytał tylko lektor — cenzor ich nie widział, więc przekleństwa
+    // w dźwięku filmu nie były wyciszane i opcja wyglądała na niedziałającą. Wysyłamy listę od razu,
+    // po każdej porcji tłumaczenia i jeszcze 3× (cenzor mógł wystartować później).
+    var czSig = '', czTimers = [];
+    function czPush(force) {
+        if (!items || !items.length) return;
+        var have = 0;
+        for (var i = 0; i < items.length; i++) if (items[i].text) have++;
+        var sig = items.length + '|' + have;
+        if (!force && sig === czSig) return;
+        czSig = sig;
+        try {
+            window.postMessage({ __lektorCenzor: 'cues', key: 'na żądanie', cues: items.map(function (c) {
+                return { startMs: c.startMs, endMs: c.endMs, text: c.text || '', orig: c.src || '' };
+            }) }, location.origin);
+        } catch (e) {}
+    }
+    function czPushSoon() {
+        czTimers.forEach(function (t) { clearTimeout(t); });
+        czTimers = [0, 5000, 20000, 60000].map(function (ms) {
+            return setTimeout(function () { if (items) czPush(true); }, ms);
+        });
+    }
+
+    // [AGENT-EXP] 2026-11-06: 💾 zapamiętanie napisów TEGO filmu (90 dni) — następnym razem wchodzą z pamięci,
+    // bez pobierania (także po odświeżeniu strony: dom_content pyta o plik tej strony). Klucz = adres filmu,
+    // a przed podmianą sprawdzamy długość nagrania, żeby nie wstawić napisów z innego filmu.
+    var MEM_TTL = 90 * 864e5;
+    function memKey(url) {
+        try {
+            var u = new URL(url), keep = [];
+            ['v', 'id', 'video', 'vid', 'video_id', 'episode', 'ep', 'watch', 'movie', 'film', 'p'].forEach(function (k) {
+                var x = u.searchParams.get(k);
+                if (x) keep.push(k + '=' + x);
+            });
+            return u.origin + u.pathname + '?' + keep.join('&');
+        } catch (e) { return String(url || ''); }
+    }
+    function saveMem() {
+        if (!items || !items.length || !video) return;
+        try {
+            chrome.storage.local.set({ fileSubs: {
+                name: 'całe napisy (na żądanie)', page: location.href, loadedAt: Date.now(),
+                dur: Number(video.duration) || 0,
+                cues: items.map(function (c) { return { startMs: c.startMs, endMs: c.endMs, text: c.text || c.src, src: c.src }; })
+            } });
+        } catch (e) {}
+    }
+    function loadMem(cb) {
+        try {
+            chrome.storage.local.get(['fileSubs', 'fileSubsMem'], function (r) {
+                var f = r && r.fileSubs, mem = (r && r.fileSubsMem) || {}, key = memKey(location.href);
+                cb((f && f.page && memKey(f.page) === key) ? f : (mem[key] || null));
+            });
+        } catch (e) { cb(null); }
+    }
+
+    // [AGENT-EXP] 2026-11-06: zapamiętanie STRONY (jak po „Szukaj napisów”) — następny film na tej stronie rusza sam:
+    // lektor i cenzor startują bez klikania, a całe napisy ze ścieżki odtwarzacza idą automatycznie.
+    var remSent = false;
+    function rememberSite() {
+        if (remSent) return;
+        remSent = true;
+        try { chrome.runtime.sendMessage({ action: 'FULL_SUBS_REMEMBER', page: location.href }, function () { void chrome.runtime.lastError; }); } catch (e) {}
+    }
     // [AGENT-EXP] 2026-10-17: 📊 pasek postępu lektora (assets/lektor_bar.js) — tylko gdy czyta własna pętla
     // (z lektorem dom_content kwestie podaje on sam)
     try {
@@ -112,7 +179,7 @@ if (!('__lektorBufPauza' in window)) {
             if (area !== 'local') return;
             if (ch.enabled) { enabled = !!ch.enabled.newValue; if (!enabled) { clearBuffer(); restoreVolume(); } }
             if (ch.duckLevel) duckLevel = Number(ch.duckLevel.newValue) || 0;
-            if (ch.lookaheadMin) { var m2 = Number(ch.lookaheadMin.newValue); LOOKAHEAD = m2 > 0 ? Math.max(8000, m2 * 60000) : 8000; }   // [AGENT-EXP]
+            if (ch.lookaheadMin) { var m2 = Number(ch.lookaheadMin.newValue); LOOKAHEAD = m2 > 0 ? Math.max(8000, m2 * 60000) : 8000; preloaded.clear(); }   // [AGENT-EXP]; 2026-10-25: okno jeszcze raz
         });
     } catch (e) {}
 
@@ -228,28 +295,49 @@ if (!('__lektorBufPauza' in window)) {
                 order = batch.concat(order); await wait(5000); continue;
             }
             batch.forEach(function (ix, j) { if (out[j]) items[ix].text = cleanText(out[j]); });
+            czPush();   // [AGENT-EXP] 2026-11-06: cenzor dostaje nowe tłumaczenia (przekleństwa po polsku)
             done += batch.length;
             state.status = 'Tłumaczę na polski: ' + done + '/' + items.length;
         }
-        if (myToken === token && !order.length) state.status = 'Gotowe — ' + items.length + ' kwestii po polsku, lektor czyta.';
+        if (myToken === token && !order.length) { state.status = 'Gotowe — ' + items.length + ' kwestii po polsku, lektor czyta.'; saveMem(); }
     }
 
     // ===== Czytanie =====
     var duckReady = false;
     function applyDuck() {
         if (!video || !duckReady || !enabled) return;   // [AGENT-EXP] 2026-10-20: nie ściszaj filmu, zanim wczytamy ustawienia (start z enabled=true) ani przy wyłączonym lektorze
+        var LS = window.__LektorSched; if (LS && LS.duckAllowed && !LS.duckAllowed()) { restoreVolume(); return; }   // [FIX 2026-11-16] lektor milczy → film gra PEŁNĄ głośnością (dotąd zostawał na 20%)
         var target = duckLevel / 100;
-        if (savedVolume === null && video.volume > target) savedVolume = video.volume;
-        if (video.volume > target) video.volume = target;
+        var __vt = (window.__LektorSched && window.__LektorSched.volTarget) ? window.__LektorSched.volTarget(video) : null, __vn = __vt != null ? __vt : video.volume;   // [FIX 2026-11-22]
+        if (savedVolume === null && __vn > target) savedVolume = __vn;
+        if (video.volume > target) setV(video, target);
     }
-    function restoreVolume() { if (video && savedVolume !== null) { try { video.volume = savedVolume; } catch (e) {} } savedVolume = null; }
+    function setV(v, x) { var S = window.__LektorSched; if (S && S.setVol) S.setVol(v, x); else v.volume = x; }   // [FIX 2026-11-02] płynnie w trybie „tylko gdy mówi”
+    function restoreVolume() {
+        if (!video) { savedVolume = null; return; }
+        if (savedVolume !== null) { try { setV(video, savedVolume); } catch (e) {} savedVolume = null; return; }
+        // [FIX 2026-11-16] brak zapisanej głośności, a film stoi dokładnie na poziomie duckingu — to nasza robota
+        var LS = window.__LektorSched;
+        if (LS && LS.duckWhileOn && LS.duckWhileOn() && duckLevel >= 5 && video.volume > 0
+            && Math.abs(video.volume - duckLevel / 100) <= 0.02) { try { setV(video, 1); } catch (e) {} }
+        savedVolume = null;
+    }
+    try { window.__LektorSched.onDuck(function () { if (enabled && items) applyDuck(); }, function () { restoreVolume(); }); } catch (e) {}   // [FIX 2026-11-02] 🔉
 
     function stopLoop() { if (loopTimer) { clearInterval(loopTimer); loopTimer = null; } restoreVolume(); }
+    var fsSrcSent = -1;   // [FIX 2026-11-02] „czytam z: …”
     function startOwnLoop() {
         stopLoop();
         loopTimer = setInterval(function () {
             if (!enabled || !items || !video) return;
-            var wTle = document.visibilityState !== 'visible';   // [AGENT-EXP] karta w tle: tylko buforowanie
+            // [AGENT-EXP] 2026-11-06: lektor (dom_content) doszedł już na tej stronie (np. po zapamiętaniu strony)
+            // → oddajemy mu czytanie i wyłączamy własną pętlę, żeby nie czytało się podwójnie
+            if (window.__LIVEDUB_AUTO_APPLY__) {
+                try { window.__LIVEDUB_AUTO_APPLY__(items, false, 'całe napisy (na żądanie)'); } catch (e) {}
+                stopLoop();
+                return;
+            }
+            var wTle = !(window.__LektorSched && window.__LektorSched.visibleOrBg ? window.__LektorSched.visibleOrBg() : document.visibilityState === 'visible');   // [AGENT-EXP] karta w tle: tylko buforowanie (2026-11-29: chyba że „Czytaj poza kartą”)
             if (wTle && window.__lektorBufTlo === false) return;
             if (!video.isConnected || (video.currentSrc || video.src) !== videoSrc) { stop(); return; } // inny film
             var ownPauza = video.paused;   // [AGENT-EXP] pauza: tylko buforowanie, bez czytania
@@ -257,30 +345,29 @@ if (!('__lektorBufPauza' in window)) {
             var now = video.currentTime * 1000;
             if (lastNow >= 0 && Math.abs(now - lastNow) > 1500) { played.clear(); preloaded.clear(); clearBuffer(); } // przewinięcie
             lastNow = now;
-            var budget = wTle ? 50 : 4;   // [AGENT-EXP] w tle Chrome zwalnia timery
-            for (var i = 0; i < items.length; i++) {
-                var s = items[i];
-                if (now > s.endMs + 1000) continue;
-                if (s.startMs > now + LOOKAHEAD) break;
-                if (!s.text) continue;
-                if (!preloaded.has(i) && s.startMs >= now && budget > 0) {
-                    budget--; preloaded.add(i);
-                    send({ action: 'TTS_PRELOAD', id: s.id, text: s.text, startMs: s.startMs, endMs: s.endMs });
-                }
-                if (!ownPauza && !wTle && !played.has(i) && now >= s.startMs && now < s.endMs) {
-                    played.add(i);
-                    applyDuck();
-                    send({ action: 'TTS_PLAY', id: s.id, text: s.text, durationMs: s.endMs - s.startMs, startMs: s.startMs, endMs: s.endMs, rate: video.playbackRate || 1 });
+            // [FIX 2026-11-02] wspólny harmonogram (assets/lektor_scheduler.js) — ta sama logika co YouTube / Netflix / strony DOM
+            var S = window.__LektorSched;
+            if (fsSrcSent !== items.length) { fsSrcSent = items.length; S.setSource('całe napisy (na żądanie)', items.length); }
+            S.tick({
+                list: items, nowMs: now, off: 0, rate: video.playbackRate || 1, lookaheadMs: LOOKAHEAD,
+                budget: S.budgetFor(video), canPlay: S.canPlay(video), preloaded: preloaded, played: played,
+                keyOf: function (c, i) { return i; }, send: send,
+                onPlay: function () { applyDuck(); },
+                afterPlay: function (c) {
                     clearTimeout(startOwnLoop._r);
-                    startOwnLoop._r = setTimeout(restoreVolume, Math.min(6000, Math.max(1500, s.text.length * 65) + 400));
+                    if (S.duckWhileOn && S.duckWhileOn()) return;   // 🔉 głośność oddaje koniec mowy lektora, nie zegar
+                    startOwnLoop._r = setTimeout(restoreVolume, Math.min(6000, Math.max(1500, c.text.length * 65) + 400));
                 }
-            }
+            });
         }, 100);
     }
     function stop() {
         token++;
         stopLoop();
         items = null;
+        czTimers.forEach(function (t) { clearTimeout(t); });
+        czTimers = []; czSig = '';
+        try { window.postMessage({ __lektorCenzor: 'cues', key: 'na żądanie', cues: [] }, location.origin); } catch (e) {}
         try { if (window.__LIVEDUB_AUTO_APPLY__) window.__LIVEDUB_AUTO_APPLY__(null); } catch (e) {}
         state = { found: false, cues: 0, lang: '', busy: false, status: 'Zatrzymano (zmiana filmu).' };
     }
@@ -288,6 +375,28 @@ if (!('__lektorBufPauza' in window)) {
     async function start() {
         var v = pickVideo();
         if (!v) return { found: false, reason: 'novideo' };
+        // [AGENT-EXP] 2026-11-06: najpierw pamięć — ten film już był pobrany, więc nic nie ściągamy z sieci
+        var saved = await new Promise(loadMem);
+        if (saved && Array.isArray(saved.cues) && saved.cues.length >= 5 && Date.now() - (+saved.loadedAt || 0) < MEM_TTL
+            && (!saved.dur || !v.duration || Math.abs(saved.dur - v.duration) < 3)) {
+            token++;
+            var tokMem = token;
+            stopLoop();
+            video = v; videoSrc = v.currentSrc || v.src; played.clear(); preloaded.clear(); lastNow = -1;
+            var haveText = 0;
+            items = saved.cues.map(function (c, i) {
+                if (c.text) haveText++;
+                return { id: 'od_' + tokMem + '_' + i, startMs: c.startMs, endMs: c.endMs, src: c.src || c.text || '', text: c.text || '' };
+            });
+            var plMem = haveText >= items.length * 0.5;
+            state = { found: true, cues: items.length, lang: 'pl', busy: !plMem, status: 'Z pamięci — ' + items.length + ' kwestii (bez pobierania), lektor czyta.' };
+            if (window.__LIVEDUB_AUTO_APPLY__) { try { window.__LIVEDUB_AUTO_APPLY__(items, false, 'całe napisy (na żądanie) — z pamięci'); } catch (e) { startOwnLoop(); } }
+            else startOwnLoop();
+            czPushSoon();
+            rememberSite();
+            if (!plMem) translateAll('auto', tokMem).then(function () { if (tokMem === token) { state.busy = false; saveMem(); } });
+            return { found: true, cues: items.length, lang: 'pl', translating: !plMem, fromMemory: true };
+        }
         var list = await collectTracks(v);
         if (!list.length) return { found: false, reason: 'notracks' };
         token++;
@@ -301,9 +410,12 @@ if (!('__lektorBufPauza' in window)) {
             return { id: 'od_' + myToken + '_' + i, startMs: c.startMs, endMs: c.endMs, src: c.text, text: pl ? c.text : '' };
         });
         state = { found: true, cues: items.length, lang: tr.lang, busy: !pl, status: pl ? 'Gotowe — ' + items.length + ' kwestii (polskie), lektor czyta.' : 'Tłumaczę na polski: 0/' + items.length };
-        if (window.__LIVEDUB_AUTO_APPLY__) { try { window.__LIVEDUB_AUTO_APPLY__(items); } catch (e) { startOwnLoop(); } }
+        if (window.__LIVEDUB_AUTO_APPLY__) { try { window.__LIVEDUB_AUTO_APPLY__(items, false, 'całe napisy (na żądanie)'); } catch (e) { startOwnLoop(); } }   // [FIX 2026-11-02] etykieta źródła
         else startOwnLoop();
+        czPushSoon();   // [AGENT-EXP] 2026-11-06: 🤐 cenzor — wyciszanie przekleństw w dźwięku filmu
+        rememberSite();   // [AGENT-EXP] 2026-11-06: strona zapamiętana — kolejny film ruszy sam
         if (!pl) translateAll(/^und/.test(tr.lang) ? 'auto' : tr.lang, myToken).then(function () { if (myToken === token) state.busy = false; });
+        else saveMem();   // [AGENT-EXP] 2026-11-06: 💾 polskie napisy — od razu do pamięci
         return { found: true, cues: items.length, lang: tr.lang, translating: !pl };
     }
 

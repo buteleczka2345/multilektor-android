@@ -79,6 +79,7 @@
         : /(^|\.)viki\.com$/.test(host) ? 'viki'
         : /(^|\.)bilibili\.tv$/.test(host) ? 'bilitv'
         : /(^|\.)bilibili\.com$/.test(host) ? 'bili'
+        : /(^|\.)primevideo\.com$/.test(host) || /amazon\.com\/video/.test(location.pathname) ? 'prime'
         : null;
     if (!SITE) return;
 
@@ -92,8 +93,8 @@
         'bahasa indonesia': 'id', indonesian: 'id', german: 'de', korean: 'ko', thai: 'th', 'simplified chinese': 'zh-CN', 'traditional chinese': 'zh-TW',
         'bahasa malaysia': 'ms', malay: 'ms', japanese: 'ja', italian: 'it', russian: 'ru', turkish: 'tr', hindi: 'hi', filipino: 'tl', burmese: 'my', khmer: 'km' };
     function nameToCode(n) { return NAME_CODE[String(n || '').trim().toLowerCase()] || 'und'; }
-    // Domyślnie WYŁ.: całe napisy pobierane tylko na żądanie (przycisk w popupie).
-    var autoOn = false, lektorOn = true;
+    // [FIX 2026-11-16] Domyślnie WŁ.: lektor sam ściąga cały plik napisów odcinka (jak w Ustawieniach).
+    var autoOn = true, lektorOn = true;
     try {
         chrome.storage.local.get(['enabled'], function (r) { if (r && r.enabled === false) lektorOn = false; });
         chrome.storage.onChanged.addListener(function (ch, area) {
@@ -103,8 +104,8 @@
             if (!lektorOn) { runToken++; busy = false; curKey = ''; apply(null); }
         });
         chrome.storage.local.get(['autoSubsOn', 'autoSubsOnDemandV1'], function (r) {
-            if (!r || !r.autoSubsOnDemandV1) { // jednorazowa migracja: automat wyłączony
-                try { chrome.storage.local.set({ autoSubsOn: false, autoSubsOnDemandV1: true }); } catch (e) {}
+            if (!r || !r.autoSubsOnDemandV1) { // jednorazowa migracja: automat WŁ. (domyślne 2026-11-16)
+                try { chrome.storage.local.set({ autoSubsOn: true, autoSubsOnDemandV1: true }); } catch (e) {}
                 return;
             }
             autoOn = r.autoSubsOn === true;
@@ -320,7 +321,24 @@
         (d.subtitles || []).forEach(function (t) { if (t.url && t.lang_key && !map[t.lang_key] && !/\.ass(?:[?#]|$)/i.test(t.url)) map[t.lang_key] = t.url; });
         return Object.keys(map).map(function (k) { return { lang: k.toLowerCase(), name: k, url: map[k], id: q }; });
     }
-    var TRACKS = { iq: tracksIq, wetv: tracksWetv, viki: tracksViki, bili: tracksBili, bilitv: tracksBiliTv };
+    async function tracksPrime() {
+        var out = [];
+        try {
+            var entries = performance.getEntriesByType('resource') || [];
+            var seen = {};
+            for (var i = 0; i < entries.length; i++) {
+                var url = String(entries[i].name || '');
+                if (!url || seen[url]) continue;
+                if (/subtitle|caption|ttml|vtt|timedtext|closedcaption/i.test(url)) {
+                    seen[url] = true;
+                    var lang = /pl|polish|polski/i.test(url) ? 'pl' : 'und';
+                    out.push({ lang: lang, name: lang === 'pl' ? 'Polski (PV)' : 'Napisy (PV)', url: url, id: location.pathname });
+                }
+            }
+        } catch (e) {}
+        return out;
+    }
+    var TRACKS = { iq: tracksIq, wetv: tracksWetv, viki: tracksViki, bili: tracksBili, bilitv: tracksBiliTv, prime: tracksPrime };
 
     // WeTV: link bywa playlistą .m3u8 z jednym plikiem napisów
     async function fetchTrackText(tr) {
@@ -412,7 +430,7 @@
     // ================= Przekazanie do lektora =================
     function apply(cues) {
         curCount = cues ? cues.length : 0;
-        try { if (window.__LIVEDUB_AUTO_APPLY__) window.__LIVEDUB_AUTO_APPLY__(cues); } catch (e) {}
+        try { if (window.__LIVEDUB_AUTO_APPLY__) window.__LIVEDUB_AUTO_APPLY__(cues, false, 'całe napisy strony (automat)'); } catch (e) {}   // [FIX 2026-11-02] etykieta źródła
     }
 
     var curKey = '', runToken = 0, busy = false;
@@ -471,9 +489,14 @@
             if (token === runToken) busy = false;
         }
     }
+    // [FIX 2026-11-02] 📋 domena poza listą lektora (biała / czarna lista) — nic nie pobieramy ani nie tłumaczymy
+    function sleeping() { try { return !!(window.__LivedubOpts && window.__LivedubOpts.asleep()); } catch (e) { return false; } }
+    try { if (window.__LivedubOpts && window.__LivedubOpts.onSleep) window.__LivedubOpts.onSleep(function (a) {
+        if (a) { runToken++; busy = false; curKey = ''; apply(null); } else tick();
+    }); } catch (e) {}
     function tick() {
-        if (!lektorOn) return; // lektor wyłączony: nic nie pobieramy
-        if (document.visibilityState !== 'visible') return; // karta w tle: nic nie robimy
+        if (!lektorOn || sleeping()) return; // lektor wyłączony / uśpiony listą domen: nic nie pobieramy
+        if (!(window.__LektorSched && window.__LektorSched.visibleOrBg ? window.__LektorSched.visibleOrBg() : document.visibilityState === 'visible')) return; // karta w tle: nic nie robimy   // [AGENT-EXP] 2026-11-29: „Czytaj poza kartą”
         if (!autoOn) {
             // tryb „na żądanie”: nowy odcinek = koniec pobierania/tłumaczenia poprzedniego
             if (curKey && videoKey() !== curKey) { runToken++; busy = false; curKey = ''; apply(null); }
@@ -496,6 +519,7 @@
             if (!msg) return;
             if (msg.action === 'LOAD_FULL_SUBS') {
                 if (!lektorOn) { sendResponse({ ok: false, error: 'Lektor jest wyłączony — włącz go, żeby pobrać napisy.' }); return true; }
+                if (sleeping()) { sendResponse({ ok: false, error: 'Tej strony nie ma na liście domen lektora — dopisz ją w popupie (📋 ➕ Dodaj tę stronę) albo wyłącz „Tylko domeny z listy”.' }); return true; }
                 if (!document.querySelector('video')) { sendResponse({ ok: false, error: 'Nie widzę filmu na tej stronie — włącz odtwarzanie.' }); return true; }
                 curKey = videoKey();
                 if (SITE === 'iq' || SITE === 'wetv') hookData[SITE] = null;

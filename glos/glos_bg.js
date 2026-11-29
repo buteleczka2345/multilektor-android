@@ -112,8 +112,7 @@ chrome.windows.onRemoved.addListener(async (id) => {
     badge();
 });
 
-// [AGENT-EXP] 2026-10-24: Android — bez skrótów klawiszowych (manifest bez „commands”)
-if (chrome.commands && chrome.commands.onCommand) chrome.commands.onCommand.addListener((cmd, tab) => {
+chrome.commands.onCommand.addListener((cmd, tab) => {
     dlog('tło', 'skrót: ' + cmd);
     if (cmd === 'glos-toggle') glosToggle('skrót').catch((e) => dlog('tło', '❌ ' + (e && e.message || e)));
     if (cmd === 'karta-toggle') kartaToggle('skrót', tab).catch((e) => dlog('tło', '❌ ' + (e && e.message || e)));

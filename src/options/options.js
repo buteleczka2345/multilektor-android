@@ -7,42 +7,45 @@
 const SCHEMA = [
   // [VOX] 2026-10-20: 🗣 Silnik mowy — ten sam klucz ttsEngine co w popupie, plus Supertonic (silnik z VoxNemesis).
   // Głos dla serwerów (Matcha, XTTS, Pocket…) dalej wybiera się w popupie.
-  { sec: '🗣 Silnik mowy', id: 'engineSec', sub: 'Którym głosem czyta lektor. Matcha 🌐 liczy w przeglądarce, bez serwera. Głos dla serwerów (Matcha, XTTS, Pocket…) wybierasz w popupie.', items: [
-    { k: 'ttsEngine', t: 'select', def: 'matcha',   /* [AGENT-EXP] 2026-10-24: domyślnie Matcha 🌐 */ label: 'Silnik', hint: 'Ten sam wybór co „🗣 Silnik mowy” w popupie. Głos przeglądarki (Web Speech API) gra prosto z systemu: bez wzmocnienia ponad 100%, kompresora, nagrywania i zapisu bufora', options: [ /* [AGENT-EXP] 2026-10-21 */
-      ['matcha', 'Matcha-TTS-PL 🌐 — w przeglądarce (domyślny) lub serwer :9000'], ['sherpa', 'Sherpa / Piper — pobrane głosy (Języki świata)'], ['browser', 'Głos przeglądarki (Google / Microsoft) — darmowy'], ['xtts', 'XTTS v2 (TTS2) — serwer :8000'],
-      ['audio8', 'Audio8 ONNX INT8 — serwer :9300'], ['f5', 'Lektor Marek (F5-TTS) — serwer :9400'], ['pocket', 'Pocket-TTS-PL — serwer :9200'], ['omnivoice', 'OmniVoice — serwer :9100']] },
-    // [AGENT-EXP] 2026-10-24: Android — opcje Supertonic (głos, sprzęt, jakość) usunięte
-  ]},
+  // [FIX 2026-11-02] bez dubli: silnik, głos, sprzęt i jakość Supertonic wybiera się TYLKO w popupie („🗣 Silnik mowy”).
+  // Tu zostały narzędzia, których popup nie ma: test lektora, restart Supertonic, instrukcja NVIDIA i stan silnika.
+  { sec: '🗣 Silnik mowy — narzędzia', id: 'engineSec', sub: 'Silnik, głos, sprzęt (CPU / GPU) i jakość wybierasz w popupie, w karcie „🗣 Silnik mowy”. Tu: test lektora, restart silnika Supertonic i jego stan.', items: [] },
   // [AGENT-EXP] 2026-10-17: sekcja „🎙 Silnik lektora” usunięta — silnik i głos wybiera się w popupie
   // (🗣 Silnik mowy + Głos); buforowanie w pauzie / w tle też jest w popupie.
-  { sec: '⏩ Tempo', sub: 'Jak lektor nadąża za przyspieszonym filmem (np. 1.5×).', items: [
+  // [FIX 2026-11-02] ✂ / 🗣 — tekst lektora przed syntezą (src/offscreen/offscreen.js: shortenText, pronApply)
+  { sec: '✂ Tekst lektora', sub: 'Co lektor robi z polskim tekstem tuż przed czytaniem (każdy silnik).', items: [
+    { k: 'shortenLong', t: 'bool', def: false, label: '✂ Skracaj za długie kwestie (AI w Chrome)', hint: 'Gdy zdanie wyraźnie nie zmieści się w czasie napisu, Gemini Nano wbudowany w Chrome (lokalnie, bez klucza) skraca je jak lektor — zamiast przyspieszać mowę. Działa przy nagrywaniu do przodu (całe napisy, plik, bazy). Wymaga Chrome z Prompt API i pobranym modelem; bez niego lektor czyta oryginał.' },
+    { k: 'pronDict', t: 'textarea', def: '', label: '🗣 Słownik wymowy', hint: 'Jedna reguła w linii: tekst => jak czytać, np. Netflix => Netfliks, AI => aj aj, Mr. => mister. Całe słowa, wielkość liter bez znaczenia; # na początku linii = komentarz.' }
+  ]},
+  // [FIX 2026-11-02] „Auto-nadrabianie” tylko w popupie (karta prędkości) — było w obu miejscach
+  { sec: '⏩ Tempo', sub: 'Jak lektor nadąża za przyspieszonym filmem (np. 1.5×). Auto-nadrabianie (najwyżej 1,8×) włączasz w popupie, przy prędkości lektora.', items: [
     { k: 'tempoMode', t: 'select', def: 'A', label: 'Wariant tempa', hint: 'A — jak film, B — połowa przyspieszenia, C — stałe tempo', options: [
       ['A', 'A — Za wideo 1:1'], ['B', 'B — Za wideo łagodnie'], ['C', 'C — Stałe tempo']] },
-    { k: 'autoCatchup', t: 'bool', def: true, label: 'Auto-nadrabianie', hint: 'Przyspiesza, gdy kwestia nie mieści się w czasie' },
     { k: 'compressor', t: 'bool', def: false, label: 'Anty-trzask', hint: 'Kompresor na wyjściu lektora' }
   ]},
   { sec: '🗂️ Karty i pauza', sub: 'Zachowanie przy wielu kartach i pauzie.', items: [
     { k: 'singleTabMode', t: 'bool', def: true, label: 'Tylko jedna karta naraz', hint: 'Audio Focus — druga karta uciszana' },
-    { k: 'autoMuteHidden', t: 'bool', def: true, label: 'Wyciszaj kartę w tle', hint: 'Gdy przełączysz okno lub kartę' },
+    { k: 'autoMuteHidden', t: 'bool', def: true, label: 'Wyciszaj kartę w tle', hint: 'Gdy przełączysz okno lub kartę. Odznacz = czytaj poza kartą (lektor mówi dalej na Netflixie, YouTube i innych stronach)' },   // [AGENT-EXP] 2026-11-29
     { k: 'pauseVideoWithLektor', t: 'bool', def: false, label: 'Pauzuj film razem z lektorem', hint: 'Film czeka, aż lektor skończy kwestię' },
     // [AGENT-EXP] 2026-10-22: lektor nie pomija i nie ucina zdań; pauza filmu → dokończ bieżące zdanie
     { k: 'readToEnd', t: 'bool', def: false, label: 'Czytaj zawsze do końca', hint: 'Lektor nie pomija ani nie ucina zdań; po pauzie filmu kończy bieżące zdanie' }
   ]},
   { sec: '📺 YouTube i filtry', sub: 'Wykrywanie polskiego dubbingu i filtrowanie wstawek.', items: [
     { k: 'detectYTPolish', t: 'bool', def: true, label: 'Wyłącz przy polskim dubbingu', hint: 'Gdy wybrana jest polska ścieżka audio' },
-    { k: 'detectYTPolishChannel', t: 'bool', def: true, label: 'Wyłącz na polskich filmach/kanałach', hint: 'Język audio PL lub ręczne polskie napisy' },
+    { k: 'detectYTPolishChannel', t: 'bool', def: true, label: 'Wyłącz na polskich filmach/kanałach', hint: 'Język audio PL lub automatyczne polskie napisy (mowa po polsku)' },
     { k: 'soundCuesFilter', t: 'bool', def: true, label: 'Pomijaj wstawki dźwiękowe', hint: '(wiatr), [muzyka], ♪' }
   ]},
   { sec: '🌐 Tłumaczenie sieciowe (eksperyment)', sub: 'Osobny tryb: porcje o różnej wielkości, rzadkie zapytania, rotacja silników. Lokalne tłumaczenie Chrome działa bez zmian.', items: [
     // Jedna lista zamiast osobnego przełącznika: „lokalny” = extTrOn wył., każdy inny silnik = extTrOn wł.
     { k: 'extTrEngine', t: 'select', def: 'lokalny', label: 'Silnik tłumaczenia', hint: 'Lokalny = Translator wbudowany w Chrome (bez sieci). Rotacja = po kolei każdy silnik sieciowy, żeby żaden nie dostał całości ruchu. Kwestie na żywo (🅾 OCR, strony bez pliku napisów) i tak idą przez sieć — przy „lokalnym” najpierw Bing (najszybszy), gdy padnie: Google, DeepL', options: [
       ['lokalny', 'Lokalny Translator Chrome (bez sieci)'], ['rotacja', 'Rotacja: Google → Bing → DeepL'], ['google', 'Google'], ['gtab', 'Google — karta Tłumacza (automat w przypiętej karcie, jak skrypt Tampermonkey)'], ['bing', 'Bing'], ['deepl', 'DeepL']] },
-    { k: 'autoSubsOn', t: 'bool', def: false, label: 'Automatycznie pobieraj całe napisy (iQIYI, WeTV, Viki, Bilibili, Bstation)', hint: 'Lektor sam ściąga pełny plik napisów odcinka (polskie → angielskie → inne) i tłumaczy go z wyprzedzeniem wybranym silnikiem. Ręcznie wczytany plik ma pierwszeństwo.' },
+    { k: 'autoSubsOn', t: 'bool', def: true, label: 'Automatycznie pobieraj całe napisy (iQIYI, WeTV, Viki, Bilibili, Bstation)', hint: 'Lektor sam ściąga pełny plik napisów odcinka (polskie → angielskie → inne) i tłumaczy go z wyprzedzeniem wybranym silnikiem. Ręcznie wczytany plik ma pierwszeństwo.' },
     // [AGENT-EXP] 2026-10-15 — „lokalny”: angielski Translatorem Chrome, inne języki Bingiem (src/background/ext_net.js).
     { k: 'extTrNonEnCloud', t: 'bool', def: true, label: 'Angielski lokalnie, inne języki w chmurze', hint: 'Przy silniku „Lokalny”: napisy po angielsku tłumaczy Translator Chrome (ze słownikiem fraz), a każdy inny język od razu Bing (gdy zawiedzie — Google / DeepL). Język ze ścieżki napisów albo z samej kwestii. Wyłączone = jak dawniej (YouTube lokalnie, reszta Bingiem).' },
     { k: 'ytTlangPl', t: 'bool', def: true, label: 'YouTube: polskie napisy z tłumaczenia YouTube (jak Live Dubbing)', hint: 'Lektor najpierw prosi YouTube o „Automatyczne tłumaczenie → polski” — tłumaczy serwer YouTube, bez limitu i bez kluczy. Gdy film tego nie ma, tłumaczy lektor jak dotąd (Translator Chrome / Bing). Dotyczy trybu napisów „auto” na YouTube.' },   // [AGENT-EXP] 2026-10-21
     // [AGENT-EXP] 2026-10-15 — całe zdania zamiast kawałków (lokalny Translator Chrome i silniki sieciowe).
-    { k: 'lektorBar', t: 'bool', def: true, label: '📊 Pasek lektora: nagrany dźwięk do przodu', hint: 'Cienki pasek na dole filmu, zgodny z jego osią czasu: pomarańczowe = dźwięk lektora już nagrany, zielone = przeczytane, jasnoszare = tekst gotowy, dźwięku jeszcze nie ma, ciemne = czeka na tłumaczenie, biała kreska = bieżące miejsce. Obok: na ile minut do przodu lektor ma nagrany dźwięk.' },   // [AGENT-EXP] 2026-10-17
+    // [AGENT-EXP] 2026-11-26: opis uzupełniony o to, co było w popupie (dolna linia, ⏱, ⏭)
+    { k: 'lektorBar', t: 'bool', def: true, label: '📊 Pasek lektora: nagrany dźwięk do przodu', hint: 'Cienki pasek na dole filmu, zgodny z jego osią czasu. Górna linia: zielone = przeczytane, pomarańczowe = dźwięk lektora już nagrany, jasnoszare = tekst gotowy, dźwięku jeszcze nie ma, ciemne = czeka na tłumaczenie, biała kreska = bieżące miejsce. Dolna linia: białe = obejrzane, pomarańczowe = zapas nagrań. Obok: na ile minut do przodu lektor ma nagrany dźwięk, ⏱ opóźnienie lektora, ⏭ pominięte kwestie (ostatnie 10 min).' },   // [AGENT-EXP] 2026-10-17
     { k: 'extTrContext', t: 'bool', def: true, label: 'Tłumacz z kontekstem (do pauzy w mowie)', hint: 'Kolejne kwestie idą do tłumacza razem — aż do dłuższej przerwy w mowie (2 s), najwyżej 8 kwestii — więc tłumacz widzi, co było przed i po (ty / wy, on / ona). Lektor dalej czyta kwestia po kwestii. Gdy tłumacz pomiesza linie, te kwestie są tłumaczone pojedynczo. Wyłączone = każda kwestia osobno.' },   // [AGENT-EXP] 2026-10-17
     { k: 'extTrJoinSentences', t: 'bool', def: true, label: 'Tłumacz całe zdania', hint: 'Kwestie, które są kawałkami jednego zdania („I told you that if you” + „came back, I’d leave.”), idą do tłumacza razem — tłumaczenie ma sens zamiast urywków (YouTube, całe napisy, Łowca, LIVE, OCR). Na żywo niedokończone zdanie czeka na dalszy ciąg (do ~6 s), więc lektor zaczyna chwilę później.' },
     { k: 'extTrChunk', t: 'select', def: 'mieszane', label: 'Wielkość porcji', hint: 'Ile wyrazów w jednym zapytaniu; „mieszane” losuje za każdym razem', options: [
@@ -50,7 +53,6 @@ const SCHEMA = [
     { k: 'extTrInterval', t: 'select', def: '30s', label: 'Odstęp między porcjami', hint: 'Plus losowe ±50%, żeby nie było jak zegarek; duża porcja starcza na długo', options: [   // [AGENT-EXP] 2026-10-17: ±50%, 1–5 min co minutę, bez 10 min
       ['20s', '20 sekund'], ['30s', '30 sekund'], ['1min', '1 minuta'], ['2min', '2 minuty'], ['3min', '3 minuty'], ['4min', '4 minuty'], ['5min', '5 minut']] },
     // [AGENT-EXP] NOWA OPCJA 1/2 — Google RPC: zamienia główną funkcję Google (gtx) na metodę RPC.
-    { k: 'extTrGoogleRpc', t: 'bool', def: false, label: 'Google RPC — nowa metoda (eksperymentalna)', hint: 'Zamienia główną funkcję Google (endpoint gtx) na metodę RPC z limitem 4 żądania/1350 ms i pełnym parsowaniem (bez ucinania tekstu). Działa, gdy włączone jest tłumaczenie sieciowe i wybrany Google (lub rotacja). Wył. = dokładnie jak dotychczas. [AGENT-EXP] Uwaga: adres RPC odpowiada dziś 404 — po porażce Google sam wraca na 10 min do zwykłej metody gtx.' },
     // [AGENT-EXP] NOWA OPCJA 2/2 — zatrzymanie tłumaczenia razem z lektorem.
     { k: 'extTrStopWithLektor', t: 'bool', def: false, label: 'Zatrzymaj tłumaczenie razem z lektorem', hint: 'Gdy wyłączysz lektora (STOP) lub przejdziesz na inny film — natychmiast ubija kolejkę tłumaczenia w tle (mniej zapytań, brak blokad). Wył. = tłumaczenie dokończy kolejkę samo.' },
     // [AGENT-EXP] NOWA OPCJA 3/3 — Microsoft/Bing: nowa metoda batch (czysta tablica + limit 7 żąd./1250 ms, styl Immersive Translate).
@@ -59,27 +61,32 @@ const SCHEMA = [
     // ext_net.js dalej obsługuje aiOn / aiApiKey — powrót: przywróć oba obiekty z kopii kodu z 2026-10-17.
   ]},
   // [AGENT-EXP] 2026-10-19 — 🤐 Cenzor przekleństw (assets/cenzor_main.js + cenzor_bridge.js). Wycisza oryginalny
-  // dźwięk filmu (video.muted), głos lektora gra dalej. Domyślnie WYŁ. = zachowanie jak przed zmianą.
-  { sec: '🤐 Cenzor przekleństw', sub: 'Wycisza samo przekleństwo w oryginalnym dźwięku filmu. Pracuje tylko na tekście napisów (nie słucha dźwięku). Działa także przy wyłączonym lektorze; głos lektora, gdy jest włączony, gra dalej.', items: [
-    { k: 'cenzorOn', t: 'bool', def: false, label: 'Wyciszaj z pobranych napisów (YouTube, Netflix)', hint: 'Napisy filmu są pobierane z góry (tak jak robi to lektor; CC nie trzeba włączać), więc wiadomo, które słowa padną i kiedy — cisza wchodzi PRZED słowem. Auto-napisy YouTube mają czas każdego słowa — wtedy jest najdokładniej.' },
-    { k: 'cenzorNfPl', t: 'bool', def: true, label: 'Netflix: zawsze pobieraj całe polskie napisy', hint: 'Cenzor sam ściąga CAŁY polski plik napisów odcinka (z listy ścieżek filmu), nawet gdy w odtwarzaczu wybrane są inne napisy albo żadne — wszystkie przekleństwa są znane od pierwszej minuty. Gdy polski plik jest pobrany, wystarcza — inne napisy nie są już potrzebne. Lektor też dostaje ten cały plik, więc ma komplet polskich napisów od pierwszej minuty. Działa razem z opcją „Wyciszaj z pobranych napisów”.' },
-    { k: 'cenzorYtPl', t: 'bool', def: true, label: 'YouTube: zawsze polskie napisy', hint: 'Jak na Netfliksie: cenzor bierze polskie napisy — ręczne, potem automatyczne, a gdy filmu nie ma po polsku — ścieżkę filmu przetłumaczoną przez YouTube na polski. Wył. = napisy w języku filmu (dokładniejsze przy angielskich filmach: słychać „fuck”, w napisie też jest „fuck”).' },
-    { k: 'cenzorLive', t: 'bool', def: false, label: 'Cenzor LIVE — na bieżąco, bez pobierania napisów', hint: 'Czyta napisy widoczne na ekranie (YouTube, Netflix, Prime, Kreator napisów, ścieżki odtwarzacza) i szacuje, kiedy padnie słowo. Działa na wszystkich stronach lektora; mniej dokładny, bo napis pojawia się razem z mową. Przy włączonej opcji wyżej jest tylko zapasem, gdy napisów z sieci brak.' },
-    { k: 'cenzorBufferMs', t: 'range', def: 500, min: 0, max: 3000, step: 50, unit: ' ms', label: 'Wstecz — cisza przed słowem', hint: 'Słychać początek przekleństwa → zwiększ.' },
-    { k: 'cenzorHoldMs', t: 'range', def: 100, min: 0, max: 2000, step: 50, unit: ' ms', label: 'Przód — cisza po słowie', hint: 'Słychać końcówkę → zwiększ.' },
+  // dźwięk filmu (video.muted), głos lektora gra dalej.
+  // [FIX 2026-11-02] JEDEN cenzor: włączanie (mowa lektora / dźwięk filmu z napisów / na bieżąco), tryb i JEDNA lista słów
+  // (wspólna z lektorem). Włączanie (cenzorOn / cenzorLive) jest dostępne tu i w popupie, w karcie „🤬 Cenzor przekleństw”.
+  { sec: '🤬 Cenzor przekleństw — wyciszanie dźwięku filmu', sub: 'Włączanie, tryb i lista słów (wspólna z lektorem) są w popupie i tu. Tu dodatkowo: skąd brać napisy i jak długo trwa cisza w oryginalnym dźwięku. Pracuje tylko na tekście napisów (nie słucha dźwięku); działa także przy wyłączonym lektorze.', items: [
+    { k: 'cenzorOn', t: 'bool', def: true, label: 'Włącz wyciszanie z pobranych napisów (cenzorOn)', hint: 'Cenzor pobiera napisy z sieci i planuje ciszę przed wulgaryzmem. Na Prime Video napisy są wyciągane z kontenera napisów na stronie.' },
+    { k: 'cenzorPriority', t: 'select', def: 'file', label: 'Kto ma pierwszeństwo: pobrane napisy czy live (lektor + cenzor)', hint: 'Dotyczy też lektora: live = lektor czyta tylko napisy z ekranu (Immersive Translate), file/hybrid = lektor czyta pobrany plik, a ekran gdy pliku brak. file = plik rządzi, live dopiero po jego końcu; hybrid = jak wcześniej (live już 30 s przed końcem pliku); live = ekran rządzi także tam, gdzie jest plik.', options: [
+      ['file', 'Priorytet: pobrane napisy (live dopiero po końcu pliku)'], ['hybrid', 'Priorytet: plik + live 30 s przed końcem (jak wcześniej)'], ['live', 'Priorytet: napisy z ekranu (live także w pokryciu pliku)']] },
+    { k: 'cenzorLive', t: 'bool', def: true, label: 'Włącz wyciszanie z napisów na bieżąco (cenzorLive)', hint: 'Cenzor skanuje napisy wyświetlane na ekranie w czasie rzeczywistym i wycisza wideo tylko na czas wulgaryzmu.' },
+    { k: 'cenzorBufferMs', t: 'range', def: 400, min: 0, max: 3000, step: 50, unit: ' ms', label: 'Wstecz — cisza przed słowem', hint: 'Słychać początek przekleństwa → zwiększ.' },
+    { k: 'cenzorHoldMs', t: 'range', def: 200, min: 0, max: 2000, step: 50, unit: ' ms', label: 'Przód — cisza po słowie', hint: 'Słychać końcówkę → zwiększ.' },
     // [AGENT-EXP] 2026-10-20: trzeci suwak z „Netflix Cenzor” — tempo tekstu (Wstecz/Przód liczone w tym tempie).
-    { k: 'cenzorTextAuto', t: 'bool', def: true, label: 'Tempo tekstu: auto (= tempo filmu)', hint: 'Wył. = działa suwak niżej, niezależnie od prędkości filmu.' },
-    { k: 'cenzorTextRate', t: 'range', def: 1, min: 0.25, max: 2.5, step: 0.05, unit: '×', label: 'Tempo tekstu', hint: 'Mnoży Wstecz i Przód (oraz „Długość słowa”). Mniej = krótsza cisza, więcej = dłuższa. Działa, gdy „auto” wyłączone. W starym cenzorze domyślnie 0,6×.' },
+    { k: 'cenzorTextAuto', t: 'bool', def: false, label: 'Tempo tekstu: auto (= tempo filmu)', hint: 'Wył. = działa suwak niżej, niezależnie od prędkości filmu.' },
+    { k: 'cenzorTextRate', t: 'range', def: 0.6, min: 0.25, max: 2.5, step: 0.05, fmt: (v) => String(Math.round(v * 100) / 100).replace('.', ',') + '×', label: 'Tempo tekstu', hint: 'Mnoży Wstecz i Przód (oraz „Długość słowa”). Mniej = krótsza cisza, więcej = dłuższa. Działa, gdy „auto” wyłączone. W starym cenzorze domyślnie 0,6×.' },
     { k: 'cenzorLenMode', t: 'select', def: 'normal', label: 'Długość słowa', hint: 'Dłuższe przekleństwo trzymane dłużej', options: [
       ['off', 'wyłącz'], ['normal', 'normalnie'], ['strong', 'mocno']] },
-    { k: 'cenzorAsrTag', t: 'bool', def: true, label: 'Wyciszaj „[ __ ]” z auto-napisów YouTube', hint: 'YouTube sam zamienia przekleństwa w auto-napisach na „[ __ ]”.' },
-    { k: 'cenzorWords', t: 'textarea', def: '', label: 'Lista słów (puste = wbudowana)', hint: 'Po przecinku; * na końcu = dowolna końcówka, np. kurw*, fuck*. Puste pole = wbudowana lista (polskie + kilka angielskich).' }
+    // [FIX 2026-11-21] „napis wisi dłużej niż mowa” (cenzor_main.js → tailAltTimes)
+    { k: 'cenzorTailFix', t: 'bool', def: true, label: 'Napis wisi dłużej niż mowa — celniejsze cięcie', hint: 'Gdy kwestia trwa wyraźnie dłużej, niż potrzeba na jej tekst, cisza obejmuje oba możliwe miejsca przekleństwa (od początku kwestii i rozłożone na całą); przy wyraźnym ogonie wystarcza to wcześniejsze, więc cisza jest krótsza. Tempo mowy dobierane z wczytanych napisów.' },
+    // [FIX 2026-11-21] wybór sposobu liczenia, KIEDY pada słowo w pobranych napisach (cenzor_main.js → wordTimesInCue)
+    { k: 'cenzorTimingMode', t: 'select', def: 'legacy', label: 'Celowanie w słowo (pobrane napisy)', hint: 'legacy = proporcje liter + pauzy po przecinku/kropce (bezpieczny). pmtpos = miejsce słowa z modelu PMT, cisza dalej z suwaków Wstecz/Przód. pmt = całe okna z modelu (diagnostyka). Prawdziwe czasy słów z YouTube zawsze wygrywają.', options: [
+      ['legacy', 'legacy — proporcje + pauzy (domyślnie)'], ['pmtpos', 'pmtpos — miejsce słowa z modelu PMT'], ['pmt', 'pmt — okna w całości z modelu']] },
   ]},
-  { sec: '🔍 Łowca napisów', sub: 'Szukanie napisów na żądanie (przycisk w popupie). Pokazuj GUI tylko wtedy, gdy go potrzebujesz.', items: [
+  // [FIX 2026-11-02] „Pokazuj GUI Łowcy” tylko w popupie (karta Łowcy) — było w obu miejscach
+  { sec: '🔍 Łowca napisów', sub: 'Szukanie napisów na żądanie (przycisk w popupie). „Pokazuj GUI Łowcy (przycisk CC)” przełączasz w popupie, w karcie Łowcy.', items: [
     // [AGENT-EXP] 2026-10-15 — 🔋 tryb oszczędny Łowcy (assets/lowca_napisow.js, przekazuje mostek).
     // [AGENT-EXP] 2026-10-17: opis zgodny z kodem — bez filmu Łowca się nie włącza, z filmem ~2 s (było „4 s / 15 s”).
     { k: 'lowcaEco', t: 'bool', def: true, label: 'Łowca: tryb oszczędny', hint: 'Strona bez filmu — Łowca w ogóle się nie włącza (włączy go dopiero film, który się na niej pojawi). Gdy film jest: szuka ok. 2 s gry filmu; po złapaniu napisów albo gdy ich brak (reklama YouTube się nie liczy) przestaje szukać do następnego filmu. „Szukaj napisów” w popupie albo „Szukaj dalej” w panelu Łowcy budzi go od razu.' },
-    { k: 'lowcaGui', t: 'bool', def: false, label: 'Pokazuj GUI Łowcy (przycisk CC)', hint: 'Wł. = przycisk CC zawsze widoczny na każdej stronie z filmem (klik uruchamia Łowcę i otwiera panel; panel też Alt+N). Wył. = przycisk schowany wszędzie. Ten sam checkbox jest w popupie.' },
     // [AGENT-EXP] 2026-10-17: pola kluczy API OpenSubtitles.com i SubDL usunięte z Ustawień (niepotrzebne).
     // subs_db.js dalej czyta osApiKey / subdlApiKey — bez klucza te bazy są pomijane; OpenSubtitles.org działa bez klucza.
     // Żeby wrócić: dopisz tu { k: 'osApiKey', t: 'text', secret: true, ... } (wzór w kopii kodu z 2026-10-17).
@@ -87,7 +94,8 @@ const SCHEMA = [
   { sec: '🖥️ Wygląd i bufor', sub: 'Panel lektora, nakładka i nagrania.', items: [
     // [AGENT-EXP] 2026-10-17 — pokazywanie paneli w lewym dolnym rogu (sub_panel.js, dom_content.js, lektor-controls.js)
     { k: 'lektorPanelOn', t: 'bool', def: true, label: 'Pokazuj panel „🎤 Lektor — co mówię”', hint: 'Panel w lewym dolnym rogu filmu z listą czytanych zdań. Wył. = całkiem niewidoczny (także pigułka „🎤 Lektor”); lektor czyta dalej.' },
-    { k: 'lektorControlsOn', t: 'bool', def: true, label: 'Pokazuj pasek ◄ ► (przewijanie, prędkość, przesunięcie lektora)', hint: 'Mały pasek w lewym dolnym rogu: ◄ ► przewija film o 5 s, − + zmienia prędkość lektora, −1s/+1s przesuwa lektora. Wył. = całkiem niewidoczny (także pigułka 🎤).' },
+    // [AGENT-EXP] 2026-11-26: opis po scaleniu paska z panelem 🎤
+    { k: 'lektorControlsOn', t: 'bool', def: true, label: 'Pokazuj w panelu rząd ◄ − 1.0x + ► (przewijanie, prędkość lektora)', hint: 'Rząd w panelu „🎤 Lektor — co mówię”: ◄ ► przewija film o 5 s, − + zmienia prędkość lektora. Wył. = rząd ukryty, reszta panelu zostaje.' },
     { k: 'uiScale', t: 'range', def: 100, min: 80, max: 200, step: 10, unit: '%', label: 'Skala panelu', hint: 'Panel „Lektor — co mówię" na filmie' },
     { k: 'captionOverlay', t: 'bool', def: false, label: 'Nakładka z czytanym tekstem', hint: 'Przeciągana na ekranie' },
     { k: 'liveBufTTLDays', t: 'select', def: '0', label: 'Nagrania lektora znikają po', hint: '0 = domyślne 3 dni', options: [
@@ -148,8 +156,15 @@ function buildRow(def) {
   } else if (def.t === 'range') {
     input = el('input', { type: 'range', min: def.min, max: def.max, step: def.step });
     valSpan = el('span', { class: 'val' });
-    input.addEventListener('input', () => { valSpan.textContent = input.value + (def.unit || ''); });
-    input.addEventListener('change', () => save({ [def.k]: parseFloat(input.value) }));
+    const showVal = (v) => { valSpan.textContent = def.fmt ? def.fmt(Number(v)) : v + (def.unit || ''); };   // [FIX 2026-11-16] def.fmt = własny zapis, np. „0,6×”
+    input.addEventListener('input', () => showVal(input.value));
+    input.addEventListener('change', () => {
+      const v = parseFloat(input.value);
+      const patch = { [def.k]: v };
+      if (def.k === 'cenzorBufferMs') patch.cenzorPrerollMs = v;
+      if (def.k === 'cenzorHoldMs') patch.cenzorPostrollMs = v;
+      save(patch);
+    });
     row.appendChild(input); row.appendChild(valSpan);
   } else if (def.t === 'text') { // [AGENT-EXP] nowy typ pola: tekstowe (np. klucz API, URL, model)
     input = el('input', { type: def.secret ? 'password' : 'text', placeholder: def.placeholder || '' });
@@ -187,15 +202,18 @@ function applyValues(data) {
     else {
       f.input.value = String(v);
       if (f.input.tagName === 'SELECT' && f.input.selectedIndex < 0) f.input.selectedIndex = 0;
-      if (f.valSpan) f.valSpan.textContent = f.input.value + (f.def.unit || '');
+      if (f.valSpan) f.valSpan.textContent = f.def.fmt ? f.def.fmt(Number(v)) : f.input.value + (f.def.unit || '');
     }
   });
 }
 
 // ---------------- Listy domen ----------------
+// [FIX 2026-11-02] 📋 przełącznik „Tylko domeny z listy” (domainListsOn, domyślnie WŁ.) i „📥 Wpisz domeny lektora”;
+// zasady list w assets/domain_lists.js (te same w skryptach stron, w tle i w popupie).
 function buildDomainLists() {
-  const s = section('📋 Białe i czarne listy domen', 'Jedna domena na linię (np. youtube.com). Biała lista pusta = lektor działa wszędzie, gdzie jest wstrzykiwany. Linie z # lub // to komentarze.', true);
-  const wrap = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;' });
+  const s = section('📋 Białe i czarne listy domen', 'Biała lista: lektor uruchamia się TYLKO na tych domenach (i ich subdomenach, np. youtube.com → m.youtube.com) — na pozostałych stronach nie działa i nie zużywa procesora. Czarna lista: tu lektor zawsze milczy. Jedna domena na linię; linie z # lub // to komentarze.', true, 'domeny');
+  s.appendChild(buildRow({ k: 'domainListsOn', t: 'bool', def: true, label: '📋 Tylko domeny z listy', hint: 'Włączone (domyślnie): działają obie listy. Wyłączone: lektor działa na każdej stronie, na której się uruchomi — listy zostają zapisane na później. Ten sam przełącznik jest w popupie.' }));
+  const wrap = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:10px;' });
   const mk = (key, title, ph) => {
     const box = el('div');
     box.appendChild(el('b', { style: 'font-size:13px;' }, title));
@@ -208,9 +226,32 @@ function buildDomainLists() {
   };
   const wl = mk('domainWhitelist', '✅ Biała lista (tylko te domeny)', 'np.:\nyoutube.com\nnetflix.com');
   const bl = mk('domainBlacklist', '⛔ Czarna lista (lektor wyłączony)', 'np.:\nrumble.com');
+  wl.style.minHeight = '220px';
   s.appendChild(wrap);
-  s.appendChild(el('div', { class: 'note' }, 'Zmiana działa od razu na otwartych kartach. Domena z czarnej listy zawsze wygrywa z białą.'));
+  const row = el('div', { class: 'btn-row', style: 'margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;' });
+  const fillBtn = el('button', { class: 'btn', type: 'button', title: 'Serwisy z lektorem wbudowanym, strony zapamiętane przez Łowcę (z odtwarzaczami), Kreator napisów, strony z napisami z pliku / baz, OCR. Niczego nie usuwa.' }, '📥 Wpisz domeny lektora');
+  const fillInfo = el('span', { class: 'note' }, '');
+  fillBtn.addEventListener('click', () => {
+    const D = window.__LektorDomains;
+    if (!D) return;
+    chrome.storage.local.get(D.SOURCE_KEYS, (all) => {
+      const r = D.fill(wl.value, Object.assign({}, all || {}, { domainWhitelist: wl.value, domainBlacklist: bl.value }));
+      if (!r.added.length) { fillInfo.textContent = '✔ Wszystkie domeny lektora już są na liście.'; return; }
+      wl.value = r.text;
+      save({ domainWhitelist: r.text });
+      fillInfo.textContent = '➕ Dopisano: ' + r.added.join(', ');
+    });
+  });
+  row.appendChild(fillBtn); row.appendChild(fillInfo);
+  s.appendChild(row);
+  s.appendChild(el('div', { class: 'note' }, 'Zmiana działa od razu na otwartych kartach. Domena z czarnej listy zawsze wygrywa z białą. Liczy się strona z paska adresu — odtwarzacz w ramce z innej domeny działa razem z nią. Nową stronę dopiszesz też w popupie („📋 ➕ Dodaj tę stronę”); „🔍 Szukaj napisów” i „🌐 bazy napisów” dopisują ją same. Pusta biała lista = lektor wszędzie.'));
   fields.__domainWl = { ta: wl }; fields.__domainBl = { ta: bl };
+  // zmiana z popupu („➕ Dodaj tę stronę”) albo z tła (Łowca) — pokaż od razu, chyba że ktoś właśnie pisze w polu
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area !== 'local') return;
+    if (ch.domainWhitelist && document.activeElement !== wl) wl.value = String(ch.domainWhitelist.newValue || '');
+    if (ch.domainBlacklist && document.activeElement !== bl) bl.value = String(ch.domainBlacklist.newValue || '');
+  });
 }
 
 // ---------------- Kreator napisów ----------------
@@ -232,13 +273,24 @@ function findTargetTab() {
 function tabHost(tab) {
   try { return new URL(tab.url).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; }
 }
+// [FIX 2026-11-02] karta, na której ostatnio wskazywano / testowano — do „💾 Dodaj” (KREATOR_SITE w tle)
+let kTabId = null, kPickTop = '';
+const KREATOR_FILES = ['assets/i18n_en.js', 'assets/i18n.js', 'assets/domain_lists.js', 'assets/options_hooks.js'];
 function sendToTab(msg) {
   return findTargetTab().then((tab) => new Promise((resolve) => {
-    if (!tab) { resolve({ error: 'Brak otwartej karty ze wspieranej strony (YouTube, Netflix, Prime…).' }); return; }
-    chrome.tabs.sendMessage(tab.id, msg, (resp) => {
-      if (chrome.runtime.lastError || !resp) resolve({ error: 'Karta nie odpowiada — odśwież ją (F5) po przeładowaniu rozszerzenia.', host: tabHost(tab) });
-      else resolve(Object.assign({ host: tabHost(tab) }, resp));
+    if (!tab) { resolve({ error: 'Brak otwartej karty ze stroną www — otwórz film w karcie obok.' }); return; }
+    kTabId = tab.id;
+    const ask = (retry) => chrome.tabs.sendMessage(tab.id, msg, (resp) => {
+      if (!chrome.runtime.lastError && resp) { resolve(Object.assign({ host: tabHost(tab) }, resp)); return; }
+      // [FIX 2026-11-02] strona bez lektora (nie z listy serwisów ani Łowcy): dokładamy narzędzia Kreatora i pytamy jeszcze raz
+      if (retry) {
+        chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: KREATOR_FILES })
+          .then(() => ask(false), () => resolve({ error: 'Ta strona nie pozwala na Kreatora (strona systemowa albo sklep Chrome).', host: tabHost(tab) }));
+        return;
+      }
+      resolve({ error: 'Karta nie odpowiada — odśwież ją (F5) po przeładowaniu rozszerzenia.', host: tabHost(tab) });
     });
+    ask(true);
   }));
 }
 
@@ -280,16 +332,24 @@ function addSelector() {
   const host = $('kHost').value.trim().toLowerCase().replace(/^www\./, '');
   const sel = $('kSel').value.trim();
   if (!host || !sel) { setStatus('Podaj domenę i selektor', 'err'); return; }
+  // [FIX 2026-11-02] błędny selektor nie trafia do zapisu (wyłączałby czytanie napisów na tej domenie)
+  try { document.createDocumentFragment().querySelector(sel); } catch (e) { setStatus('❌ Błędny selektor CSS: ' + sel, 'err'); return; }
   const l = customSources[host] || (customSources[host] = []);
   if (l.indexOf(sel) === -1) l.push(sel);
   if (customSourcesOn[host] === undefined) customSourcesOn[host] = true;
   save({ customSources, customSourcesOn });
   $('kSel').value = '';
   renderKreatorList(); renderKreatorAll();
+  // [FIX 2026-11-02] strona bez wbudowanego lektora: lektor startuje tam sam (jak na stronie Łowcy) + biała lista domen
+  chrome.runtime.sendMessage({ action: 'KREATOR_SITE', host, tabId: kTabId, top: kPickTop }, (r) => {
+    void chrome.runtime.lastError;
+    if (r && r.ok && (r.listed || r.remembered)) $('kResult').textContent = '💾 Zapisano. Lektor będzie czytał z tego miejsca na ' + host + '.' + (r.listed ? '\nDopisano do białej listy domen: ' + r.listed : '');
+  });
 }
 
 function buildKreator() {
-  const s = section('🧪 Kreator napisów — własne źródła', 'Własny selektor CSS kontenera napisów dla wybranej domeny (czytany obok wbudowanych). Działa na stronach, na których działa rozszerzenie (YouTube, Netflix, Prime, iQ, Dailymotion, Rumble). Testy i wskazywanie działają na ostatnio używanej takiej karcie.', true);
+  const s = section('🧪 Kreator napisów — własne źródła', 'Gdy lektor nie widzi napisów na stronie, pokaż mu je: „🎯 Wskaż myszką” → na karcie z filmem niebieska ramka pokazuje, co lektor złapie (z podglądem tekstu); kółkiem myszy albo strzałkami ↑ ↓ poszerzasz / zawężasz ramkę, klikiem wybierasz. Potem „💾 Dodaj”. Działa na każdej stronie z filmem (strony z czytaniem z ekranu: Prime, iQIYI, Dailymotion, Rumble, Viki, WeTV, Bilibili, YouTube i strony Łowcy; Netflix czyta napisy z pliku, nie z ekranu). Narzędzia działają na ostatnio używanej karcie ze stroną www. Napisy obcojęzyczne lektor czyta po przetłumaczeniu — przy włączonym tłumaczeniu sieciowym.', true);
+  s.id = 'kreator';   // [FIX 2026-11-22] cel przycisku „⚙ Ręczny selektor i wszystkie domeny” z popupu (#kreator=domena)
   const r1 = el('div', { class: 'row', style: 'border-top:none;' });
   r1.appendChild(el('input', { type: 'text', id: 'kHost', placeholder: 'domena, np. youtube.com', style: 'max-width:240px;flex:none;' }));
   r1.appendChild(el('input', { type: 'text', id: 'kSel', placeholder: '.selektor-kontenera-napisow', spellcheck: 'false' }));
@@ -308,8 +368,12 @@ function buildKreator() {
   });
   const pick = el('button', { class: 'btn' }, '🎯 Wskaż myszką');
   pick.addEventListener('click', async () => {
+    // [FIX 2026-11-22] wskazywanie stąd zapisuje strona Ustawień — kasujemy ewentualne niedokończone wskazywanie
+    // z popupu, żeby tło nie uznało tego wyboru za „przeterminowany wybór z popupu”
+    try { await chrome.storage.local.remove('kreatorPickPending'); } catch (e) {}
     const r = await sendToTab({ action: 'KREATOR_PICK' });
-    $('kResult').textContent = r.error ? '❌ ' + r.error : '🎯 Przełącz się na kartę z filmem i kliknij w napisy (Esc = anuluj).';
+    kPickTop = '';
+    $('kResult').textContent = r.error ? '❌ ' + r.error : '🎯 Przełącz się na kartę z filmem (' + (r.host || '?') + ') i najedź myszką na napisy — niebieska ramka pokaże, co lektor złapie. Kółko myszy albo ↑ ↓ — szerzej / węziej, klik — wybierz, Esc — anuluj. Film stoi na czas wskazywania.';
     if (r.host && !$('kHost').value) { $('kHost').value = r.host; renderKreatorList(); }
   });
   const viewAll = el('button', { class: 'btn' }, '📋 Podgląd wszystkich domen');
@@ -522,7 +586,8 @@ async function aitReadFile(file) {
 async function aitMemSave(pairs, engine) {
   if (!pairs.length) return;
   try {
-    const r = await chrome.storage.local.get([AI_MEM_KEY]);
+    const r = await chrome.storage.local.get([AI_MEM_KEY, 'pamiecTlumaczenOn']);
+    if (r.pamiecTlumaczenOn === false) return;   // [AGENT-EXP] 2026-11-26: przełącznik 💾 Pamięć tłumaczeń
     const mem = (r && r[AI_MEM_KEY] && typeof r[AI_MEM_KEY] === 'object') ? r[AI_MEM_KEY] : {};
     const now = Date.now();
     pairs.forEach(([src, pl]) => { if (src && pl) mem[aitHash(src)] = { src: String(src).slice(0, 2000), pl: String(pl).slice(0, 2000), engine, ts: now }; });
@@ -549,6 +614,74 @@ async function aitStatusText() {
   } catch (e) { p = 'błąd: ' + ((e && e.message) || e); }
   const ready = isAvail(t) || isAvail(p) || /downloadable|downloading/i.test(t + p);
   return 'Translator: ' + t + ' · Prompt AI: ' + p + (ready ? '' : ' — wymagany Chrome 138+ i model z chrome://components.');
+}
+
+// [AGENT-EXP] 2026-11-29: 📺 podgląd na żywo — napisy wczytane przez lektora w karcie z filmem (YouTube, Netflix, inne),
+// z czasami; bieżąca kwestia (wg czasu filmu) podświetlona i przewijana. Dane: window.lektorCenzor.viewer() w cenzor_main.js.
+// Pole „Zawartość / wynik” dostaje te napisy jako .srt — można je od razu przetłumaczyć albo pobrać.
+const aitMsTs = (ms) => { ms = Math.max(0, Math.round(ms)); const p = (n, w) => String(n).padStart(w, '0');
+  return p(Math.floor(ms / 3600000), 2) + ':' + p(Math.floor(ms / 60000) % 60, 2) + ':' + p(Math.floor(ms / 1000) % 60, 2) + ',' + p(ms % 1000, 3); };
+function aitLiveView(content, onName) {
+  const btn = el('button', { class: 'btn', style: 'margin-top:6px;' }, '📺 Napisy z filmu na żywo');
+  const box = el('div', { style: 'display:none;position:relative;height:260px;overflow:auto;margin-top:6px;border:1px solid var(--line, #444);border-radius:8px;padding:4px;font-size:13px;' });
+  const head = el('div', { class: 'note', style: 'position:sticky;top:0;background:var(--card, #1e1b4b);padding:4px;z-index:1;' }, 'Szukam karty z filmem…');
+  const rows = el('div');
+  box.appendChild(head); box.appendChild(rows);
+  let timer = null, tabId = null, sig = '', list = [], cur = -1, hover = false;
+  box.addEventListener('mouseenter', () => { hover = true; });   // przeglądasz listę — nie przewijamy pod ręką
+  box.addEventListener('mouseleave', () => { hover = false; });
+
+  const ask = (id) => chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, world: 'MAIN',
+    func: (s) => (window.lektorCenzor && window.lektorCenzor.viewer) ? window.lektorCenzor.viewer(s) : null, args: [sig] })
+    .then((rs) => rs.map((r) => r.result).filter((r) => r && (r.n > 0 || r.t >= 0)).sort((a, b) => b.n - a.n)[0] || null)
+    .catch(() => null);
+  async function pick() {   // karta z filmem: najpierw ta, co gra dźwięk, potem ostatnio używana
+    const tabs = (await chrome.tabs.query({})).filter((t) => /^https?:/.test(t.url || ''))
+      .sort((a, b) => (!!b.audible - !!a.audible) || ((b.lastAccessed || 0) - (a.lastAccessed || 0))).slice(0, 6);
+    for (const t of tabs) { const r = await ask(t.id); if (r && r.n > 0) return [t.id, r]; }
+    return [null, null];
+  }
+  function render(r) {
+    list = r.cues || []; cur = -1; rows.textContent = '';
+    list.forEach((c, i) => {
+      const row = el('div', { style: 'padding:3px 6px;border-radius:6px;' });
+      row.appendChild(el('span', { style: 'color:var(--muted);font-family:monospace;font-size:12px;' }, aitMsTs(c[0]) + ' → ' + aitMsTs(c[1]) + '  '));
+      row.appendChild(el('span', { 'data-noi18n': '' }, c[2]));
+      if (c[3] && c[3] !== c[2]) row.appendChild(el('div', { 'data-noi18n': '', style: 'color:var(--muted);font-size:12px;' }, c[3]));
+      rows.appendChild(row);
+    });
+    content.value = list.map((c, i) => (i + 1) + '\n' + aitMsTs(c[0]) + ' --> ' + aitMsTs(c[1]) + '\n' + c[2]).join('\n\n') + (list.length ? '\n' : '');
+    onName(((r.title || 'napisy').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'napisy') + '.srt');
+  }
+  async function tick() {
+    let r = tabId != null ? await ask(tabId) : null;
+    if (!r || !r.n) { [tabId, r] = await pick(); sig = ''; if (r && !r.cues) r = await ask(tabId); }   // nowa karta → pełna lista
+    if (!timer) return;   // wyłączono w trakcie
+    if (!r || !r.n) { head.textContent = '⏳ Brak wczytanych napisów — włącz film z lektorem (YouTube, Netflix, inne). Sprawdzam co sekundę…'; return; }
+    if (r.cues) { sig = r.sig; render(r); }
+    // ostatnia kwestia, która już się zaczęła
+    let i = -1; for (let lo = 0, hi = list.length - 1; lo <= hi;) { const m = (lo + hi) >> 1; if (list[m][0] <= r.t) { i = m; lo = m + 1; } else hi = m - 1; }
+    head.textContent = (r.paused ? '⏸ ' : '▶ ') + aitMsTs(r.t).slice(0, 8) + ' · ' + list.length + ' kwestii (' + r.key + ') · ' + (r.title || r.href);
+    const moved = i !== cur;
+    if (moved && rows.children[cur]) rows.children[cur].style.background = '';
+    cur = i;
+    const row = rows.children[i];
+    if (!row) return;
+    row.style.background = r.t <= list[i][1] ? 'rgba(255,212,0,0.30)' : 'rgba(255,255,255,0.10)';   // żółte = mówi teraz, szare = przerwa po niej
+    if (moved && !hover) box.scrollTop = row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2;
+  }
+  btn.addEventListener('click', () => {
+    if (timer) {   // wyłącz — w polu zostają napisy jako .srt
+      clearInterval(timer); timer = null;
+      box.style.display = 'none'; content.style.display = ''; btn.textContent = '📺 Napisy z filmu na żywo';
+      return;
+    }
+    tabId = null; sig = ''; list = []; cur = -1; rows.textContent = ''; head.textContent = 'Szukam karty z filmem…';
+    box.style.display = ''; content.style.display = 'none'; btn.textContent = '⏹ Zakończ podgląd (napisy zostaną w polu)';
+    let busy = false;
+    timer = setInterval(() => { if (busy) return; busy = true; tick().finally(() => { busy = false; }); }, 1000);
+  });
+  return { btn, box };
 }
 
 function buildSubTranslator() {
@@ -587,6 +720,9 @@ function buildSubTranslator() {
   s.appendChild(el('b', { style: 'font-size:13px;display:block;margin-top:10px;' }, 'Zawartość / wynik'));
   const content = el('textarea', { spellcheck: 'false', placeholder: 'Tutaj pojawią się wczytane napisy lub wynik tłumaczenia…', style: 'min-height:220px;margin-top:6px;' });
   s.appendChild(content);
+  const live = aitLiveView(content, (name) => { srcName = name; fileName.textContent = name; });
+  s.insertBefore(live.btn, content);
+  s.insertBefore(live.box, content);
 
   const btns = el('div', { class: 'btns' });
   const goBtn = el('button', { class: 'btn primary' }, '🤖 Tłumacz');
@@ -787,8 +923,19 @@ function buildSubTranslator() {
 // Bez TTL: siedzi aż użytkownik sam skasuje. Limit 5000 wpisów (LRU) — ochrona przed limitem ~10 MB.
 // ---------------- Pamięć napisów (90 dni) ----------------
 // Całe napisy odcinków + pojedyncze tłumaczenia sieciowe w IndexedDB service workera (subs_cache.js).
+// [AGENT-EXP] 2026-11-26: przełącznik WŁ./WYŁ. pamięci (klucz w chrome.storage.local, domyślnie WŁ.)
+function memToggle(s, key, text) {
+  const lab = el('label', { style: 'display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0;' });
+  const cb = el('input', { type: 'checkbox' });
+  cb.checked = true;
+  chrome.storage.local.get([key], (d) => { cb.checked = !(d && d[key] === false); });
+  cb.addEventListener('change', () => chrome.storage.local.set({ [key]: cb.checked }, () => setStatus(cb.checked ? '✅ ' + text + ': włączone' : '⏸ ' + text + ': wyłączone', 'ok')));
+  lab.appendChild(cb); lab.appendChild(document.createTextNode(' Włącz — ' + text));
+  s.appendChild(lab);
+}
 function buildSubsMemory() {
   const s = section('🧠 Pamięć napisów (90 dni)', 'Przetłumaczone napisy filmów i odcinków (YouTube, iQIYI, WeTV, Viki, Bilibili) oraz każde zdanie przetłumaczone przez sieć. Po powrocie do filmu lektor bierze je z pamięci — bez pobierania i tłumaczenia. Wpis kasuje się sam po 90 dniach od ostatniego użycia.', true);
+  memToggle(s, 'pamiecNapisowOn', 'zapamiętuj napisy');
   const info = el('div', { class: 'note' }, 'Ładuję…');
   s.appendChild(info);
   const btns = el('div', { class: 'btns' });
@@ -818,6 +965,7 @@ function buildSubsMemory() {
 
 function buildAiMemory() {
   const s = section('💾 Pamięć tłumaczeń', 'Teksty przetłumaczone przez AI Subtitle Translator i tłumaczenie sieciowe — zapisane na stałe, kasujesz kiedy chcesz.', true);
+  memToggle(s, 'pamiecTlumaczenOn', 'zapamiętuj tłumaczenia');
   const search = el('input', { type: 'text', placeholder: 'Szukaj w zapisanych (PL lub oryginał)…', style: 'width:100%;box-sizing:border-box;margin-top:6px;' });
   s.appendChild(search);
   const list = el('div', { id: 'aiMemList' });
@@ -930,18 +1078,20 @@ function buildExport() {
 // ---------------- [VOX] Silnik mowy: test, restart, stan Supertonic ----------------
 // Wzór: buildEngineTools / refreshEngine ze strony ustawień VoxNemesis.
 let engineLive = null;
+// [FIX 2026-11-02] silnik i sprzęt czytane ze storage (pola wyboru są tylko w popupie)
+const engineState = { engine: 'matcha', backend: 'cpu' };
+const ENGINE_NAMES = { matcha: 'Matcha-TTS-PL 🌐', sherpa: 'Sherpa / Piper', browser: 'Głos przeglądarki', supertonic: 'Supertonic 3',
+  server: 'Serwer lokalny — własny adres', xtts: 'XTTS v2 (serwer :8000)', audio8: 'Audio8 ONNX (serwer :9300)', f5: 'Lektor Marek F5-TTS (serwer :9400)',
+  pocket: 'Pocket-TTS-PL (serwer :9200)', omnivoice: 'OmniVoice (serwer :9100)', kokoro: 'Kokoro (serwer :9500)' };
 function syncEngineRows() {
-  const eng = fields.ttsEngine && fields.ttsEngine.input.value;
-  Object.keys(fields).forEach((k) => {
-    const f = fields[k];
-    if (!f.def || !f.def.st) return;
-    const row = f.input.closest('.row');
-    if (row) row.style.opacity = eng === 'supertonic' ? '' : '.5';
+  chrome.storage.local.get(['ttsEngine', 'engineBackend'], (r) => {
+    engineState.engine = (r && r.ttsEngine) || 'matcha';
+    engineState.backend = (r && r.engineBackend) || 'cpu';
+    refreshEngine();
   });
-  refreshEngine();
 }
 function describeSupertonic(r) {
-  const want = { cpu: 'CPU', igpu: 'GPU zintegrowana', gpu: 'GPU dedykowana' }[(fields.engineBackend && fields.engineBackend.input.value) || 'cpu'];
+  const want = { cpu: 'CPU', igpu: 'GPU zintegrowana', gpu: 'GPU dedykowana' }[engineState.backend] || 'CPU';
   if (!r || !r.running || !r.loaded) {
     return { cls: '', txt: 'Supertonic: ' + want + ' · silnik uruchomi się przy pierwszej kwestii (albo kliknij ▶ Test lektora).'
       + (r && r.running && r.isolated === false ? '\n⚠ Brak izolacji COOP/COEP — CPU liczy na 1 wątku.' : '') };
@@ -965,10 +1115,10 @@ function describeSupertonic(r) {
 }
 function refreshEngine() {
   if (!engineLive) return;
-  const eng = fields.ttsEngine && fields.ttsEngine.input.value;
+  const eng = engineState.engine;
   if (eng !== 'supertonic') {
     engineLive.className = 'live';
-    engineLive.textContent = 'Aktywny silnik: ' + (fields.ttsEngine ? fields.ttsEngine.input.selectedOptions[0].textContent : '—') + '.';
+    engineLive.textContent = 'Aktywny silnik: ' + (ENGINE_NAMES[eng] || eng) + ' (zmiana: popup → „🗣 Silnik mowy”).';
     return;
   }
   try {
@@ -985,14 +1135,16 @@ function buildEngineTools() {
   if (!s) return;
   const btns = el('div', { class: 'btns' });
   const test = el('button', { class: 'btn primary' }, '▶ Test lektora');
-  btns.appendChild(test);   // [AGENT-EXP] 2026-10-24: Android — bez przycisków Supertonic (restart, NVIDIA)
+  const restart = el('button', { class: 'btn' }, '⟳ Restart silnika Supertonic');
+  const nvidia = el('button', { class: 'btn' }, '📄 NVIDIA na stałe — instrukcja');
+  btns.appendChild(test);   // [AGENT-EXP] 2026-11-29: Android — bez przycisków Supertonic (restart, NVIDIA)
   s.appendChild(btns);
   engineLive = el('div', { class: 'live' }, '…');
   s.appendChild(engineLive);
   test.addEventListener('click', () => {
     test.disabled = true;
     engineLive.className = 'live warn';
-    engineLive.textContent = '⏳ Uruchamiam silnik…';
+    engineLive.textContent = '⏳ Uruchamiam silnik… (Supertonic za pierwszym razem pobiera model — to może potrwać)';
     const done = (txt, cls) => { test.disabled = false; engineLive.className = 'live' + (cls ? ' ' + cls : ''); engineLive.textContent = txt; setTimeout(refreshEngine, 2500); };
     chrome.runtime.sendMessage({ action: 'INIT_TTS' }, (r1) => {
       void chrome.runtime.lastError;
@@ -1004,8 +1156,228 @@ function buildEngineTools() {
       });
     });
   });
-  fields.ttsEngine.input.addEventListener('change', () => setTimeout(syncEngineRows, 0));
+  restart.addEventListener('click', () => {
+    restart.disabled = true;
+    engineLive.className = 'live warn';
+    engineLive.textContent = '⟳ Restartuję silnik Supertonic…';
+    chrome.runtime.sendMessage({ action: 'SUPERTONIC_RESTART' }, (r) => {
+      void chrome.runtime.lastError;
+      restart.disabled = false;
+      if (!r || !r.ok) { engineLive.className = 'live err'; engineLive.textContent = '⛔ Restart nieudany: ' + ((r && r.error) || 'brak odpowiedzi'); }
+      refreshEngine();
+    });
+  });
+  nvidia.addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('supertonic/GPU-NVIDIA-instrukcja.txt') }));
   setInterval(() => { if (!document.hidden) refreshEngine(); }, 2000);
+}
+
+// [AGENT-EXP] 2026-10-26: 🧩 Układ popupu — moduły (karty popupu) w kolumnach zakładek: przeciąganie ⠿, ↑ ↓,
+// widoczność (zawsze / tylko na stronach / poza stronami / schowany), zwinięty na start, zakładka na start.
+// Spis modułów i zapis: src/popup/layout_shared.js (MLLayout); popup widzi zmiany od razu (storage.onChanged).
+const LAY_VIS = [['always', 'Zawsze'], ['only', 'Tylko na stronach…'], ['except', 'Poza stronami…'], ['never', 'Nigdy (schowany)']];
+let layModel = null;
+const layOpen = new Set();   // moduły z rozwiniętymi szczegółami (zostają rozwinięte po przerysowaniu)
+let layDragId = '';
+
+function layCommit(rerender) {
+  layModel = MLLayout.save(layModel, () => {
+    if (chrome.runtime.lastError) setStatus('❌ ' + chrome.runtime.lastError.message, 'err');
+    else setStatus('✅ Zapisano', 'ok');
+  });
+  if (rerender !== false) layRender();
+}
+function layBadges(box, id) {
+  box.textContent = '';
+  const v = layModel.vis[id] || 'always';
+  if (v === 'never') box.appendChild(el('span', { class: 'lay-b off' }, 'schowany'));
+  if (v === 'only' || v === 'except') {
+    const b = el('span', { class: 'lay-b site', title: layModel.sites[id] || '' });
+    b.appendChild(el('span', null, v === 'only' ? '🌐 tylko' : '🌐 poza'));
+    box.appendChild(b);
+  }
+  if (layModel.fold[id]) box.appendChild(el('span', { class: 'lay-b fold' }, 'zwinięty'));
+}
+function layChip(id, tabId, list) {
+  const m = MLLayout.mod(id);
+  const chip = el('div', { class: 'lay-chip' });
+  chip.dataset.id = id;
+  const v = layModel.vis[id] || 'always';
+  if (v === 'never') chip.classList.add('off');
+
+  const top = el('div', { class: 'lay-top', draggable: 'true' });   // przeciąga się za pasek, nie za pola w szczegółach
+  top.appendChild(el('span', { class: 'lay-grip', title: 'Przeciągnij, aby przestawić' }, '⠿'));
+  top.appendChild(el('span', { class: 'lay-name' }, m.name));
+  const badges = el('span', { class: 'lay-badges' });
+  layBadges(badges, id);
+  top.appendChild(badges);
+  const more = el('button', { class: 'lay-more', type: 'button', title: 'Gdzie i kiedy się pokazuje', 'aria-expanded': layOpen.has(id) ? 'true' : 'false' }, layOpen.has(id) ? '▴' : '▾');
+  top.appendChild(more);
+  chip.appendChild(top);
+
+  const det = el('div', { class: 'lay-det' });
+  det.hidden = !layOpen.has(id);
+  const r1 = el('label', { class: 'lay-f' });
+  r1.appendChild(el('span', null, 'Pokazuj'));
+  const visSel = el('select');
+  LAY_VIS.forEach(([val, txt]) => visSel.appendChild(el('option', { value: val }, txt)));
+  visSel.value = v;
+  r1.appendChild(visSel);
+  det.appendChild(r1);
+  const sites = el('input', { type: 'text', class: 'lay-sites', placeholder: 'np. youtube.com, netflix.com', spellcheck: 'false' });
+  sites.value = layModel.sites[id] || '';
+  sites.hidden = !(v === 'only' || v === 'except');
+  det.appendChild(sites);
+  const sitesHint = el('div', { class: 'lay-hint' }, 'Domeny po przecinku lub spacji — subdomeny też pasują (youtube.com = m.youtube.com).');
+  sitesHint.hidden = sites.hidden;
+  det.appendChild(sitesHint);
+  if (!m.noFold) {
+    const r2 = el('label', { class: 'lay-f check' });
+    const fold = el('input', { type: 'checkbox' });
+    fold.checked = !!layModel.fold[id];
+    r2.appendChild(fold);
+    r2.appendChild(el('span', null, 'Zwinięty (sam tytuł — rozwijasz kliknięciem)'));
+    det.appendChild(r2);
+    fold.addEventListener('change', () => { if (fold.checked) layModel.fold[id] = true; else delete layModel.fold[id]; layCommit(); });
+  }
+  const r3 = el('div', { class: 'lay-f' });
+  r3.appendChild(el('span', null, 'Zakładka'));
+  const tabSel = el('select');
+  MLLayout.TABS.forEach((t) => tabSel.appendChild(el('option', { value: t.id }, t.name)));
+  tabSel.value = tabId;
+  r3.appendChild(tabSel);
+  det.appendChild(r3);
+  const r4 = el('div', { class: 'lay-move' });
+  const i = list.indexOf(id);
+  const up = el('button', { class: 'btn lay-ic', type: 'button' }, '↑ W górę');
+  const down = el('button', { class: 'btn lay-ic', type: 'button' }, '↓ W dół');
+  up.disabled = i <= 0;
+  down.disabled = i >= list.length - 1;
+  r4.appendChild(up);
+  r4.appendChild(down);
+  det.appendChild(r4);
+  chip.appendChild(det);
+
+  more.addEventListener('click', () => {
+    if (layOpen.has(id)) layOpen.delete(id); else layOpen.add(id);
+    det.hidden = !layOpen.has(id);
+    more.setAttribute('aria-expanded', det.hidden ? 'false' : 'true');
+    more.textContent = det.hidden ? '▾' : '▴';
+  });
+  visSel.addEventListener('change', () => {
+    if (visSel.value === 'always') delete layModel.vis[id]; else layModel.vis[id] = visSel.value;
+    layCommit();
+    if (visSel.value === 'only' || visSel.value === 'except') {
+      const again = document.querySelector('.lay-chip[data-id="' + id + '"] .lay-sites');
+      if (again && !again.value) again.focus();
+    }
+  });
+  let sitesTimer = 0;
+  sites.addEventListener('input', () => {   // zapis bez przerysowania — kursor zostaje w polu
+    if (sites.value.trim()) layModel.sites[id] = sites.value; else delete layModel.sites[id];
+    clearTimeout(sitesTimer);
+    sitesTimer = setTimeout(() => { layCommit(false); layBadges(badges, id); }, 500);
+  });
+  sites.addEventListener('change', () => { clearTimeout(sitesTimer); layCommit(false); layBadges(badges, id); });
+  tabSel.addEventListener('change', () => { MLLayout.move(layModel, id, tabSel.value); layCommit(); });
+  up.addEventListener('click', () => { MLLayout.shift(layModel, id, -1); layCommit(); });
+  down.addEventListener('click', () => { MLLayout.shift(layModel, id, 1); layCommit(); });
+
+  top.addEventListener('dragstart', (e) => {
+    layDragId = id;
+    chip.classList.add('dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); e.dataTransfer.setDragImage(chip, 12, 12); } catch (x) { /* ignore */ }
+  });
+  top.addEventListener('dragend', () => { layDragId = ''; chip.classList.remove('dragging'); layClearMarks(); });
+  return chip;
+}
+function layClearMarks() {
+  document.querySelectorAll('#layBoard .drop-before, #layBoard .drop-after, #layBoard .drop-end').forEach((e) => e.classList.remove('drop-before', 'drop-after', 'drop-end'));
+}
+function layDropAt(e, listEl) {
+  const chips = Array.from(listEl.querySelectorAll(':scope > .lay-chip')).filter((c) => c.dataset.id !== layDragId);
+  for (const c of chips) {
+    const r = c.getBoundingClientRect();
+    if (e.clientY < r.top + r.height / 2) return { chip: c, before: c.dataset.id };
+  }
+  return { chip: null, before: '' };
+}
+function layRender() {
+  const board = $('layBoard');
+  if (!board || !layModel) return;
+  board.textContent = '';
+  MLLayout.TABS.forEach((t) => {
+    const list = layModel.tabs[t.id];
+    const col = el('div', { class: 'lay-col' });
+    const head = el('div', { class: 'lay-col-h' });
+    head.appendChild(el('b', null, t.name));
+    const shown = list.filter((id) => (layModel.vis[id] || 'always') !== 'never').length;
+    head.appendChild(el('span', { class: 'lay-count', title: 'widoczne / wszystkie' }, shown + ' / ' + list.length));
+    col.appendChild(head);
+    const listEl = el('div', { class: 'lay-list' });
+    listEl.dataset.tab = t.id;
+    list.forEach((id) => listEl.appendChild(layChip(id, t.id, list)));
+    if (!list.length) listEl.appendChild(el('div', { class: 'lay-empty' }, t.id === 'moje' ? 'Twoja zakładka — przeciągnij tu moduły. Pusta jest schowana.' : 'Pusta — w popupie schowana.'));
+    listEl.addEventListener('dragover', (e) => {
+      if (!layDragId) return;
+      e.preventDefault();
+      layClearMarks();
+      const d = layDropAt(e, listEl);
+      if (d.chip) d.chip.classList.add('drop-before'); else listEl.classList.add('drop-end');
+    });
+    listEl.addEventListener('dragleave', (e) => { if (!listEl.contains(e.relatedTarget)) layClearMarks(); });
+    listEl.addEventListener('drop', (e) => {
+      if (!layDragId) return;
+      e.preventDefault();
+      const d = layDropAt(e, listEl);
+      MLLayout.move(layModel, layDragId, t.id, d.before);
+      layDragId = '';
+      layClearMarks();
+      layCommit();
+    });
+    col.appendChild(listEl);
+    board.appendChild(col);
+  });
+  const start = $('layStart');
+  if (start) start.value = layModel.start;
+}
+function buildPopupLayout() {
+  if (!self.MLLayout) return;
+  const s = section('🧩 Układ popupu', 'Każda karta popupu to moduł. Przeciągnij ⠿ do innej zakładki albo w inne miejsce, a w ▾ ustaw, kiedy ma się pokazywać (np. tylko na YouTube) i czy startuje zwinięty. Pusta zakładka znika z popupu. To samo (bez reguł stron) zrobisz w popupie przyciskiem ✏️.', true, 'uklad');
+  const bar = el('div', { class: 'row first lay-toolbar' });
+  const lbl = el('div', { class: 'lbl' });
+  lbl.appendChild(el('b', null, 'Zakładka na start'));
+  lbl.appendChild(el('span', null, 'Która zakładka otwiera się po kliknięciu ikony lektora'));
+  bar.appendChild(lbl);
+  const start = el('select', { id: 'layStart' });
+  start.appendChild(el('option', { value: 'last' }, 'Ostatnio otwarta'));
+  MLLayout.TABS.forEach((t) => start.appendChild(el('option', { value: t.id }, t.name)));
+  bar.appendChild(start);
+  const reset = el('button', { class: 'btn danger', type: 'button' }, '↺ Przywróć domyślny układ');
+  bar.appendChild(reset);
+  s.appendChild(bar);
+  s.appendChild(el('div', { class: 'lay-board', id: 'layBoard' }));
+  s.appendChild(el('div', { class: 'note' }, 'Zmiany widać w popupie od razu (otwórz go jeszcze raz). Układ jest też w eksporcie ustawień.'));
+  start.addEventListener('change', () => { layModel.start = start.value; layCommit(false); });
+  reset.addEventListener('click', () => {
+    const q = 'Przywrócić domyślny układ popupu? Wszystkie moduły wrócą na swoje miejsca, reguły stron i zwinięcia znikną.';
+    if (!confirm(self.MLi18n ? MLi18n.t(q) : q)) return;
+    layModel = MLLayout.defaults();
+    layOpen.clear();
+    layCommit();
+  });
+  layModel = MLLayout.readMirror() || MLLayout.defaults();
+  layRender();
+  MLLayout.load((l) => { if (!MLLayout.same(l, layModel)) { layModel = l; layRender(); } });
+  chrome.storage.onChanged.addListener((ch, area) => {   // zmiana z popupu (✏️) — przerysuj, chyba że ktoś pisze w polu
+    if (area !== 'local' || !ch[MLLayout.KEY]) return;
+    const l = MLLayout.normalize(ch[MLLayout.KEY].newValue);
+    if (MLLayout.same(l, layModel)) return;
+    layModel = l;
+    MLLayout.writeMirror(l);
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('#layBoard') && a.tagName === 'INPUT') return;
+    layRender();
+  });
 }
 
 function build() {
@@ -1014,6 +1386,7 @@ function build() {
     group.items.forEach((def) => s.appendChild(buildRow(def)));
   });
   buildEngineTools();   // [VOX]
+  buildPopupLayout();   // [AGENT-EXP] 2026-10-26
   buildSubTranslator();
   buildSubsMemory();
   buildAiMemory();
@@ -1025,6 +1398,11 @@ function build() {
 
 build();
 if (location.hash === '#ait') { const a = $('ait'); if (a) a.scrollIntoView(); }
+if (location.hash === '#uklad') { const a = $('uklad'); if (a) a.scrollIntoView(); }
+if (location.hash === '#domeny') { const a = $('domeny'); if (a) a.scrollIntoView(); }
+// [FIX 2026-11-22] z popupu (karta „🧪 Kreator napisów”): #kreator=domena — przewiń i podstaw domenę karty
+const kreatorHashHost = /^#kreator(?:=(.*))?$/.test(location.hash) ? decodeURIComponent(RegExp.$1 || '') : null;
+if (kreatorHashHost !== null) { const a = $('kreator'); if (a) a.scrollIntoView(); if (kreatorHashHost && $('kHost')) $('kHost').value = kreatorHashHost; }   // [FIX 2026-11-02] z popupu „✏️ Edytuj listy”   // [AGENT-EXP] 2026-10-26: z popupu „⚙ Więcej”
 chrome.storage.local.get(null, (all) => {
   all = all || {};
   applyValues(all);
@@ -1038,10 +1416,13 @@ chrome.storage.local.get(null, (all) => {
 
 // wynik „Wskaż myszką" z karty
 chrome.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.action === 'KREATOR_PICK_CANCEL') { $('kResult').textContent = '⏹ Wskazywanie anulowane.'; return; }
   if (!msg || msg.action !== 'KREATOR_PICKED') return;
   $('kSel').value = msg.selector || '';
   if (msg.host) $('kHost').value = msg.host;
-  $('kResult').textContent = '🎯 Wskazano: ' + (msg.selector || '?') + (msg.text ? '\n„' + msg.text + '"' : '');
+  kPickTop = msg.top || '';
+  $('kResult').textContent = '🎯 Wskazano: ' + (msg.selector || '?') + (msg.count ? '  (pasuje: ' + msg.count + ')' : '')
+    + (msg.text ? '\n„' + msg.text + '”' : '') + '\nSprawdź tekst i kliknij „💾 Dodaj”.';
   renderKreatorList();
 });
 
@@ -1056,9 +1437,9 @@ chrome.storage.onChanged.addListener((ch, area) => {
     if (f.def.t === 'bool') f.input.checked = !!v;
     else if (k !== 'extTrEngine') {
       f.input.value = String(v);
-      if (f.valSpan) f.valSpan.textContent = f.input.value + (f.def.unit || '');
+      if (f.valSpan) f.valSpan.textContent = f.def.fmt ? f.def.fmt(Number(v)) : f.input.value + (f.def.unit || '');
     }
     touched = true;
   });
-  if (touched && (ch.ttsEngine || ch.engineBackend)) syncEngineRows();
+  if (ch.ttsEngine || ch.engineBackend) syncEngineRows();   // [FIX 2026-11-02] pola są w popupie — stan ze storage
 });

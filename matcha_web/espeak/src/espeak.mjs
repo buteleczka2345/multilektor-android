@@ -37,7 +37,7 @@ const isNode = typeof globalThis.process?.versions?.node === 'string' && globalT
 
 let Module = null;
 let manifest = null;
-let dataDir = null; // base dir/URL for dist/data/ (bucket files + manifest.json)
+let dataDir = null; // base dir/URL for dist/data/ (bucket files + espeak_index.json)
 let espeak_SetVoiceByName = null;
 let espeak_TextToPhonemesWithTerminator = null;
 const loadedBuckets = new Set();
@@ -87,7 +87,7 @@ async function defaultDistDir() {
 }
 
 async function fetchManifest(dir) {
-  const bytes = await readAsset(`${dir}/espeak_index.json`);   // [AGENT-EXP] 2026-10-24: Android — drugi „manifest.json” w paczce mylił instalator
+  const bytes = await readAsset(`${dir}/espeak_index.json`);   // [AGENT-EXP] 2026-10-24: było manifest.json — drugi „manifest.json” w paczce blokował wczytanie na Androidzie
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 

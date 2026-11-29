@@ -101,8 +101,9 @@ function dfnWire() {
         if (!G.src || !G.pre) return;
         try { G.src.disconnect(G.pre); } catch (_) { }
         if (G.node) { try { G.src.disconnect(G.node); } catch (_) { } }
-        // [AGENT-EXP] 2026-10-24: Android — DeepFilterNet3 usunięty z paczki: zawsze bez odszumiania
+        // [AGENT-EXP] 2026-11-29: Android — DeepFilterNet3 usunięty z paczki: zawsze bez odszumiania
         if (true) { G.src.connect(G.pre); $('dfn').textContent = '🎚 Odszumianie niedostępne (wersja na Androida)'; L('odszumianie niedostępne'); return; }
+        if (!cfg.glosDfn) { G.src.connect(G.pre); $('dfn').textContent = '🎚 Odszumianie wyłączone'; L('odszumianie wyłączone'); return; }
         try {
             let ms = 0;
             if (!G.node) {

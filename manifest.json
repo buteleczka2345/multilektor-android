@@ -1,16 +1,17 @@
 {
-    "update_url": "https://clients2.google.com/service/update2/crx",
     "manifest_version": 3,
-    "name": "Multilektor",
-    "version": "3.4.0",
-    "description": "Polski lektor do filmów: czyta napisy na głos na YouTube, Netflixie i innych stronach, tłumaczy je i ścisza film na czas mowy.",
+    "name": "__MSG_extName__",
+    "default_locale": "pl",
+    "version": "3.7.4",
+    "description": "__MSG_extDesc__",
     "permissions": [
         "activeTab",
         "storage",
         "offscreen",
         "downloads",
         "scripting",
-        "unlimitedStorage"
+        "unlimitedStorage",
+        "webRequest"
     ],
     "host_permissions": [
         "*://*.netflix.com/*",
@@ -49,6 +50,7 @@
         },
         {
             "js": [
+                "src/content/inject.js",
                 "src/content/netflix_seek_bridge.js"
             ],
             "matches": [
@@ -59,6 +61,8 @@
         },
         {
             "js": [
+                "assets/censor.js",
+                "assets/pmt_mute_timer.js",
                 "assets/cenzor_main.js",
                 "assets/phrase_dict.js",
                 "assets/yt_subs_bridge.js"
@@ -71,12 +75,15 @@
         },
         {
             "js": [
+                "assets/censor.js",
+                "assets/pmt_mute_timer.js",
                 "assets/cenzor_main.js"
             ],
             "matches": [
                 "*://*.netflix.com/*",
                 "*://*.primevideo.com/*",
                 "*://*.amazon.com/video/*",
+                "*://*.amazon.com/gp/video/*",
                 "*://*.iq.com/*",
                 "*://*.iqiyi.com/*",
                 "*://*.dailymotion.com/*",
@@ -85,9 +92,12 @@
                 "*://*.viki.com/*",
                 "*://*.wetv.vip/*",
                 "*://*.bilibili.com/*",
-                "*://*.bilibili.tv/*"
+                "*://*.bilibili.tv/*",
+                "*://*.hbomax.com/*",
+                "*://*.max.com/*"
             ],
             "run_at": "document_start",
+            "all_frames": true,
             "world": "MAIN"
         },
         {
@@ -99,6 +109,7 @@
                 "*://*.netflix.com/*",
                 "*://*.primevideo.com/*",
                 "*://*.amazon.com/video/*",
+                "*://*.amazon.com/gp/video/*",
                 "*://*.iq.com/*",
                 "*://*.iqiyi.com/*",
                 "*://*.dailymotion.com/*",
@@ -107,14 +118,18 @@
                 "*://*.viki.com/*",
                 "*://*.wetv.vip/*",
                 "*://*.bilibili.com/*",
-                "*://*.bilibili.tv/*"
+                "*://*.bilibili.tv/*",
+                "*://*.hbomax.com/*",
+                "*://*.max.com/*"
             ],
-            "run_at": "document_start"
+            "run_at": "document_start",
+            "all_frames": true
         },
         {
             "js": [
                 "assets/i18n_en.js",
                 "assets/i18n.js",
+                "assets/domain_lists.js",
                 "assets/options_hooks.js",
                 "assets/lektor-controls.js",
                 "assets/lektor-settings.js"
@@ -124,6 +139,7 @@
                 "*://*.youtube.com/*",
                 "*://*.primevideo.com/*",
                 "*://*.amazon.com/video/*",
+                "*://*.amazon.com/gp/video/*",
                 "*://*.iq.com/*",
                 "*://*.iqiyi.com/*",
                 "*://*.dailymotion.com/*",
@@ -132,7 +148,9 @@
                 "*://*.viki.com/*",
                 "*://*.wetv.vip/*",
                 "*://*.bilibili.com/*",
-                "*://*.bilibili.tv/*"
+                "*://*.bilibili.tv/*",
+                "*://*.hbomax.com/*",
+                "*://*.max.com/*"
             ],
             "run_at": "document_idle"
         },
@@ -141,6 +159,8 @@
                 "assets/i18n_en.js",
                 "assets/i18n.js",
                 "assets/lektor_bar.js",
+                "assets/sub_panel.js",
+                "assets/lektor_scheduler.js",
                 "assets/content.js-BgeP3Ise.js"
             ],
             "matches": [
@@ -152,8 +172,11 @@
             "js": [
                 "assets/i18n_en.js",
                 "assets/i18n.js",
+                "assets/domain_lists.js",
+                "assets/options_hooks.js",
                 "assets/lektor_bar.js",
                 "assets/sub_panel.js",
+                "assets/lektor_scheduler.js",
                 "assets/youtube_content.js-CI940SBo.js"
             ],
             "matches": [
@@ -166,13 +189,17 @@
             "js": [
                 "assets/i18n_en.js",
                 "assets/i18n.js",
+                "assets/domain_lists.js",
+                "assets/options_hooks.js",
                 "assets/lektor_bar.js",
+                "assets/lektor_scheduler.js",
                 "assets/dom_content.js",
                 "assets/auto_subs.js"
             ],
             "matches": [
                 "*://*.primevideo.com/*",
                 "*://*.amazon.com/video/*",
+                "*://*.amazon.com/gp/video/*",
                 "*://*.iq.com/*",
                 "*://*.iqiyi.com/*"
             ],
@@ -183,7 +210,27 @@
             "js": [
                 "assets/i18n_en.js",
                 "assets/i18n.js",
+                "assets/domain_lists.js",
+                "assets/options_hooks.js",
                 "assets/lektor_bar.js",
+                "assets/lektor_scheduler.js",
+                "assets/dom_content.js"
+            ],
+            "matches": [
+                "*://*.hbomax.com/*",
+                "*://*.max.com/*"
+            ],
+            "all_frames": true,
+            "run_at": "document_idle"
+        },
+        {
+            "js": [
+                "assets/i18n_en.js",
+                "assets/i18n.js",
+                "assets/domain_lists.js",
+                "assets/options_hooks.js",
+                "assets/lektor_bar.js",
+                "assets/lektor_scheduler.js",
                 "assets/dom_content.js"
             ],
             "matches": [
@@ -198,7 +245,10 @@
             "js": [
                 "assets/i18n_en.js",
                 "assets/i18n.js",
+                "assets/domain_lists.js",
+                "assets/options_hooks.js",
                 "assets/lektor_bar.js",
+                "assets/lektor_scheduler.js",
                 "assets/dom_content.js",
                 "assets/auto_subs.js"
             ],
@@ -224,7 +274,7 @@
     "options_page": "src/options/options.html",
     "action": {
         "default_popup": "src/popup/popup.html",
-        "default_title": "Multilektor — ustawienia",
+        "default_title": "__MSG_actionTitle__",
         "default_icon": {
             "16": "icon-16.png",
             "48": "icon-48.png",
